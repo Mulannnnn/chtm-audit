@@ -5,168 +5,187 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>สรุปผลการตรวจ</title>
   <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --primary-purple: #5f0e8a; 
       --success-green: #27AE60;
-      --light-bg: #F9FAFB;
-      --text-main: #2D3436;
+      --warning-text: #d35400;
+      --warning-bg: #fff9c4;
+      --error-red: #e74c3c;
     }
 
     body {
-      font-family: 'Noto Sans Thai', sans-serif;
-      background-color: var(--light-bg);
-      margin: 0;
-      display: flex;
-      justify-content: center;
-      padding: 50px 20px;
+      font-family: 'Noto Sans Thai';
+      background-color: #f4f7f9;
+      margin: 0; padding: 40px 20px;
+      font-size: 20px;
     }
 
-    .card {
-      width: 100%;
-      max-width: 850px;
-      background: #FFFFFF;
-      padding: 40px;
-      border-radius: 20px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04);
+    .container {
+      max-width: 1000px; margin: auto;
+      background: white; padding: 50px;
+      border-radius: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.08);
     }
 
     h1 {
-      text-align: center;
-      color: var(--primary-purple);
-      margin-bottom: 40px;
+      text-align: center; color: var(--primary-purple);
+      font-size: 36px; font-weight: 700; margin-bottom: 40px;
     }
 
-    .drop-zone {
-      border: 2px dashed #CBD5E0;
-      border-radius: 16px;
-      padding: 60px 20px;
-      text-align: center;
-      cursor: pointer;
-      background-color: #FFFFFF;
-      transition: 0.3s;
+    .upload-box {
+      border: 3px dashed #cbd5e0; border-radius: 16px;
+      padding: 60px; text-align: center; cursor: pointer;
+      transition: 0.3s; margin-bottom: 20px;
+    }
+    .upload-box:hover { border-color: var(--primary-purple); background: #f8f4ff; }
+
+    #upload-history {
+      margin-bottom: 30px; padding: 15px; border-radius: 12px;
+      background: #f8fafc; border: 1px solid #e2e8f0; display: none;
     }
 
-    .drop-zone:hover {
-      border-color: var(--primary-purple);
-      background-color: #F8F4FF;
+    .header-info {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 25px;
+      padding: 30px; background: #f8fafc; border-radius: 16px; margin-bottom: 30px;
+    }
+    .header-info label { font-size: 18px; font-weight: 600; color: #64748b; display: block; margin-bottom: 10px; }
+    .header-info input { 
+      width: 100%; padding: 15px; border: 1px solid #e2e8f0; 
+      border-radius: 12px; font-size: 20px; font-family: 'Noto Sans Thai';
+      box-sizing: border-box;
     }
 
-    .info-section {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 25px;
-      margin-top: 40px;
-      padding-top: 30px;
-      border-top: 1px solid #E2E8F0;
+    table { width: 100%; border-collapse: collapse; }
+    td { padding: 25px 15px; border-bottom: 1px solid #edf2f7; vertical-align: top; }
+    .item-name { font-weight: 500; color: #2d3748; width: 40%; font-size: 19px; }
+
+    .warn-msg {
+      color: var(--warning-text); font-size: 16px; font-weight: 600;
+      margin-bottom: 8px; display: none;
     }
 
-    .input-box { display: flex; flex-direction: column; }
-    .input-box label { font-size: 14px; color: #A0AEC0; margin-bottom: 8px; }
-    .input-box input { padding: 12px; border: 1px solid #E2E8F0; border-radius: 10px; outline: none; }
-    .input-box input:focus { border-color: var(--primary-purple); }
+    .data-input {
+      width: 100%; padding: 15px; border: 2px solid #e2e8f0;
+      border-radius: 12px; font-size: 19px; font-family: 'Noto Sans Thai';
+      box-sizing: border-box; transition: 0.2s;
+    }
+    .data-input:focus { border-color: var(--primary-purple); outline: none; background: white; }
+    .data-input.is-invalid { background-color: var(--warning-bg); border-color: #f1c40f; }
 
-    table { width: 100%; border-collapse: collapse; margin-top: 35px; }
-    th { text-align: left; color: #A0AEC0; font-size: 13px; padding-bottom: 15px; }
-    td { padding: 15px 0; border-bottom: 1px solid #F1F5F9; }
-
-    .btn-send {
-      width: 100%;
-      background-color: var(--primary-purple);
-      color: white;
-      border: none;
-      padding: 18px;
-      border-radius: 14px;
-      font-size: 18px;
-      cursor: pointer;
-      margin-top: 40px;
+    .btn-save {
+      width: 100%; background: var(--primary-purple); color: white;
+      border: none; padding: 22px; border-radius: 18px;
+      font-size: 24px; font-weight: 700; cursor: pointer; margin-top: 40px;
     }
 
-    /* --- ส่วนที่แก้ไข: LOADING & SUCCESS OVERLAY --- */
-    #loading-overlay {
-      display: none;
-      position: fixed;
-      top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(255, 255, 255, 0.98);
-      z-index: 2000;
+    #overlay, .modal-overlay {
+      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(255, 255, 255, 0.98); z-index: 10000;
+      flex-direction: column; justify-content: center; align-items: center;
+    }
+    .modal-overlay { background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(4px); z-index: 20000; }
+    
+    .modal-content {
+      background: white; padding: 40px; border-radius: 24px; width: 90%; max-width: 450px; text-align: center;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.15); animation: modalPop 0.3s ease-out;
+    }
+    @keyframes modalPop { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+    /* แก้ไขใหม่: เอาวงกลมออก เหลือแค่เครื่องหมายถูก */
+    .checkmark-wrapper {
+      display: flex;
       justify-content: center;
       align-items: center;
-      flex-direction: column;
+      margin-bottom: 20px;
+      height: 100px;
     }
 
-    .loader {
-      border: 5px solid #f3f3f3;
-      border-top: 5px solid var(--primary-purple);
-      border-radius: 50%;
-      width: 50px; height: 50px;
-      animation: spin 1s linear infinite;
-    }
-
-    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-
-    /* Success Checkmark สไตล์ใหม่ให้ขึ้นแน่นอน */
-    .success-icon-wrapper {
-      display: none;
-      width: 80px;
+    .checkmark-icon {
+      width: 40px;
       height: 80px;
-      background-color: var(--success-green);
-      border-radius: 50%;
-      position: relative;
-      justify-content: center;
-      align-items: center;
-    }
-
-    .success-icon-wrapper::after {
-      content: '';
-      display: block;
-      width: 20px;
-      height: 40px;
-      border: solid white;
-      border-width: 0 5px 5px 0;
+      border: solid var(--success-green);
+      border-width: 0 12px 12px 0;
       transform: rotate(45deg);
-      margin-top: -5px;
+      display: block;
+    }
+    
+    .error-icon-box {
+      width: 80px; height: 80px; background: #fff5f5; border: 3px solid var(--error-red);
+      color: var(--error-red); font-size: 40px; font-weight: bold; border-radius: 50%;
+      display: flex; justify-content: center; align-items: center; margin: 0 auto 20px;
     }
 
-    .status-txt { margin-top: 25px; font-size: 20px; font-weight: 500; color: var(--text-main); }
+    .btn-close {
+      background: #2d3436; color: white; border: none; padding: 12px 45px; border-radius: 12px;
+      font-size: 18px; font-family: 'Noto Sans Thai'; cursor: pointer;
+    }
+
+    .spinner {
+      border: 8px solid #f3f3f3; border-top: 8px solid var(--primary-purple);
+      border-radius: 50%; width: 80px; height: 80px; animation: spin 1s linear infinite;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
 
-<div id="loading-overlay">
-  <div id="loader-spin" class="loader"></div>
-  <div id="success-box" class="success-icon-wrapper"></div>
-  <div class="status-txt" id="status-label">กำลังดำเนินการ...</div>
+<div id="error-popup" class="modal-overlay">
+  <div class="modal-content">
+    <div class="error-icon-box">✕</div>
+    <h2 id="error-title">เกิดข้อผิดพลาด</h2>
+    <p id="error-desc"></p>
+    <button class="btn-close" onclick="closeError()">ตกลง</button>
+  </div>
 </div>
 
-<div class="card">
+<div id="overlay">
+  <div id="loading-box" class="spinner"></div>
+  <div id="success-box" style="display:none; text-align:center;">
+    <div class="checkmark-wrapper">
+      <div class="checkmark-icon"></div>
+    </div>
+    <div style="font-size: 26px; font-weight: 600;">บันทึกข้อมูลเรียบร้อยแล้ว!</div>
+  </div>
+</div>
+
+<div class="container">
   <h1>สรุปผลการตรวจ</h1>
 
-  <div class="drop-zone" onclick="document.getElementById('excel-input').click()">
-    <span style="font-size: 40px;">📁</span>
-    <p><b>เลือกไฟล์รายงานการตรวจ (Excel)</b></p>
-    <input type="file" id="excel-input" accept=".xlsx, .xls" style="display:none">
+  <div id="upload-history">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <span style="font-size: 24px;">✅</span>
+      <div>
+        <div style="font-size: 14px; color: #64748b;">อัปโหลดล่าสุดเมื่อเซสชั่นนี้:</div>
+        <div style="font-size: 18px; font-weight: 600; color: var(--primary-purple);">
+          <span id="hist-branch">-</span> (<span id="hist-time">-</span>)
+        </div>
+      </div>
+    </div>
   </div>
 
-  <div id="content-preview" style="display:none;">
-    <div class="info-section">
-      <div class="input-box"><label>ชื่อสาขา</label><input type="text" id="f-branch"></div>
-      <div class="input-box"><label>วันที่ตรวจ</label><input type="text" id="f-date"></div>
-      <div class="input-box"><label>ผู้รับผิดชอบดูแล สนง</label><input type="text" id="f-staff"></div>
-      <div class="input-box"><label>พนักงานผู้ตรวจ</label><input type="text" id="f-inspector"></div>
+  <div class="upload-box" onclick="document.getElementById('excel-file').click()">
+    <span style="font-size: 60px;">📂</span>
+    <p><b>คลิกเพื่อเลือกไฟล์ Excel</b> หรือลากไฟล์มาวาง</p>
+    <input type="file" id="excel-file" accept=".xlsx, .xls" style="display:none">
+  </div>
+
+  <div id="preview" style="display:none;">
+    <div class="header-info">
+      <div class="input-box"><label>ชื่อสาขา</label><input type="text" id="branch-name"></div>
+      <div class="input-box"><label>วันที่ตรวจ</label><input type="text" id="inspect-date"></div>
+      <div class="input-box"><label>ผู้รับผิดชอบดูแล สนง</label><input type="text" id="staff-name"></div>
+      <div class="input-box"><label>พนักงานผู้ตรวจ</label><input type="text" id="inspector-name"></div>
     </div>
-    <table id="data-table">
-      <thead><tr><th>หัวข้อการตรวจ</th><th>รายละเอียด</th></tr></thead>
-      <tbody id="data-rows"></tbody>
-    </table>
-    <button class="btn-send" id="submit-btn">บันทึกข้อมูลเข้า Google Sheet</button>
+    <table><tbody id="table-rows"></tbody></table>
+    <button class="btn-save" onclick="saveData()">ยืนยัน ความถูกต้องและส่งข้อมูล</button>
   </div>
 </div>
 
 <script>
-  const APP_URL = "https://script.google.com/macros/s/AKfycbysSyduVxM-HtuGodps2lrLV7CiN5Y2wKOc_Wm3LdMMq3RI5J6hpjOvIoRn5pvwa8HK/exec";
-
-  const MAPPING = [
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbysSyduVxM-HtuGodps2lrLV7CiN5Y2wKOc_Wm3LdMMq3RI5J6hpjOvIoRn5pvwa8HK/exec";
+  const BAD_WORDS = ["ขาดหนังสือส่งมอบ", "ใบส่งมอบ", "ส่งมอบ", "ทะเบียนบ้าน"];
+  const FIELDS = [
     { key: "safe", label: "1. ตู้นิรภัย, ตู้เหล็กเก็บเอกสาร", cells: ["G7", "B8"] },
     { key: "cheque", label: "2. เช็คค้ำประกันประกอบการกู้", cells: ["G9", "B10"] },
     { key: "cash", label: "3. เงินสดคงเหลือ", cells: ["G11"] },
@@ -176,73 +195,109 @@
     { key: "moto_closed", label: "4.5 จยย.-ปิดบัญชี (หมายเหตุ)", cells: ["G17"] },
     { key: "stock_count", label: "5.2 จำนวนรถตรงกับรายงาน", cells: ["G20"] },
     { key: "stock_book", label: "5.3 จำนวนเล่มตรงกับรายงาน", cells: ["G21"] },
-    { key: "contract", label: "6. เอกสาร สัญญากู้", cells: ["G23"] },
+    { key: "contract", label: "6. เอกสาร สัญญากู้", cells: ["G23"], ignoreWarn: true },
     { key: "tax_doc", label: "7. เอกสารฝ่ายภาษีและอื่นๆ", cells: ["G25"] },
     { key: "office_tool", label: "8. อุปกรณ์เครื่องใช้สำนักงาน", cells: ["G27"] },
     { key: "office_build", label: "9. อาคารสำนักงาน", cells: ["G29"] },
     { key: "service", label: "10. พนักงานและการบริการ", cells: ["G31"] }
   ];
 
-  let payload = {};
+  let currentData = {};
 
-  document.getElementById('excel-input').addEventListener('change', function(e) {
+  window.onload = function() {
+    const lastBranch = localStorage.getItem('last_br');
+    const lastTime = localStorage.getItem('last_ts');
+    if (lastBranch && lastTime) {
+      document.getElementById('upload-history').style.display = 'block';
+      document.getElementById('hist-branch').innerText = lastBranch;
+      document.getElementById('hist-time').innerText = lastTime;
+    }
+  };
+
+  function showError(title, desc) {
+    document.getElementById('error-title').innerText = title;
+    document.getElementById('error-desc').innerText = desc;
+    document.getElementById('error-popup').style.display = 'flex';
+  }
+
+  function closeError() { document.getElementById('error-popup').style.display = 'none'; }
+
+  document.getElementById('excel-file').addEventListener('change', function(e) {
     const file = e.target.files[0];
+    if (!file) return;
+
+    if (!file.name.match(/\.(xlsx|xls)$/)) {
+      showError("รูปแบบไฟล์ไม่ถูกต้อง", "กรุณาใช้ไฟล์ Excel (.xlsx, .xls) เท่านั้น");
+      this.value = ''; return;
+    }
+
     const reader = new FileReader();
-    reader.onload = function(event) {
-      const data = new Uint8Array(event.target.result);
-      const workbook = XLSX.read(data, { type: 'array' });
-      const sheet = workbook.Sheets["สรุปผลตรวจ"];
-      const get = (c) => sheet[c.toUpperCase()] ? String(sheet[c.toUpperCase()].v).trim() : "";
+    reader.onload = function(evt) {
+      try {
+        const workbook = XLSX.read(new Uint8Array(evt.target.result), {type: 'array'});
+        const sheet = workbook.Sheets["สรุปผลตรวจ"];
+        if(!sheet) {
+          showError("ไม่พบข้อมูล", "ไม่พบชื่อชีต 'สรุปผลตรวจ' กรุณาตรวจสอบไฟล์ครับ");
+          return;
+        }
 
-      document.getElementById('f-branch').value = get('E1');
-      document.getElementById('f-date').value = get('E3');
-      document.getElementById('f-staff').value = get('D35');
-      document.getElementById('f-inspector').value = get('L35');
+        const get = (c) => sheet[c] ? String(sheet[c].v).trim() : "";
+        document.getElementById('branch-name').value = get('E1');
+        document.getElementById('inspect-date').value = get('E3');
+        document.getElementById('staff-name').value = get('D35');
+        document.getElementById('inspector-name').value = get('L35');
 
-      const body = document.getElementById('data-rows');
-      body.innerHTML = "";
-      payload = {};
+        const tbody = document.getElementById('table-rows');
+        tbody.innerHTML = "";
+        currentData = { timestamp: new Date().toLocaleString('th-TH') };
 
-      MAPPING.forEach(m => {
-        const val = m.cells.map(c => get(c)).filter(v => v).join(" & ");
-        payload[m.key] = val;
-        body.innerHTML += `<tr><td>${m.label}</td><td><input style="width:100%;border:none;outline:none;" type="text" value="${val}" onchange="payload['${m.key}']=this.value"></td></tr>`;
-      });
-      document.getElementById('content-preview').style.display = 'block';
+        FIELDS.forEach(f => {
+          const val = f.cells.map(c => get(c)).filter(v => v).join(" | ");
+          currentData[f.key] = val;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `<td class="item-name">${f.label}</td><td><div class="warn-msg" id="msg-${f.key}">⚠️ ข้อมูลนี้ควรอยู่ในข้อ 6 สัญญากู้</div><input type="text" class="data-input" value="${val}" id="in-${f.key}" oninput="validateInput(this, '${f.key}')"></td>`;
+          tbody.appendChild(tr);
+          validateInput(document.getElementById(`in-${f.key}`), f.key);
+        });
+        document.getElementById('preview').style.display = 'block';
+      } catch (err) { showError("เกิดข้อผิดพลาด", "ไม่สามารถอ่านไฟล์ได้"); }
     };
     reader.readAsArrayBuffer(file);
   });
 
-  document.getElementById('submit-btn').addEventListener('click', async () => {
-    payload.branch = document.getElementById('f-branch').value;
-    payload.date = document.getElementById('f-date').value;
-    payload.staff = document.getElementById('f-staff').value;
-    payload.inspector = document.getElementById('f-inspector').value;
+  function validateInput(el, key) {
+    currentData[key] = el.value;
+    const msg = document.getElementById(`msg-${key}`);
+    const isContract = FIELDS.find(f => f.key === key).ignoreWarn;
+    const hasBadWord = BAD_WORDS.some(w => el.value.includes(w));
+    if (!isContract && hasBadWord) { el.classList.add('is-invalid'); msg.style.display = 'block'; }
+    else { el.classList.remove('is-invalid'); msg.style.display = 'none'; }
+  }
 
-    const overlay = document.getElementById('loading-overlay');
-    const spin = document.getElementById('loader-spin');
-    const success = document.getElementById('success-box');
-    const label = document.getElementById('status-label');
+  async function saveData() {
+    const branch = document.getElementById('branch-name').value;
+    const time = new Date().toLocaleString('th-TH');
+    currentData.branch = branch;
+    currentData.date = document.getElementById('inspect-date').value;
+    currentData.staff = document.getElementById('staff-name').value;
+    currentData.inspector = document.getElementById('inspector-name').value;
 
-    overlay.style.display = 'flex';
-    spin.style.display = 'block';
-    success.style.display = 'none';
-    label.innerText = "กำลังบันทึกข้อมูลลง Google Sheet...";
+    const ov = document.getElementById('overlay');
+    ov.style.display = 'flex';
 
     try {
-      await fetch(APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) });
+      await fetch(SCRIPT_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(currentData) });
+      localStorage.setItem('last_br', branch);
+      localStorage.setItem('last_ts', time);
 
-      // เปลี่ยนโหมดเป็น Success
-      spin.style.display = 'none';
-      success.style.display = 'flex'; // แสดงเครื่องหมายเช็คถูก
-      label.innerText = "บันทึกข้อมูลเรียบร้อยแล้ว!";
-
-      setTimeout(() => { location.reload(); }, 2000);
+      document.getElementById('loading-box').style.display = 'none';
+      document.getElementById('success-box').style.display = 'block';
+      setTimeout(() => location.reload(), 2500);
     } catch (e) {
-      overlay.style.display = 'none';
-      alert("เกิดข้อผิดพลาด");
+      ov.style.display = 'none';
+      showError("ส่งข้อมูลไม่สำเร็จ", "กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่อีกครั้ง");
     }
-  });
+  }
 </script>
 </body>
 </html>
