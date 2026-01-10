@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>PDF to Text Converter</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        body { font-family: 'Sarabun', sans-serif; padding: 20px; line-height: 1.6; }
+        #output { white-space: pre-wrap; background: #f4f4f4; padding: 15px; border: 1px solid #ddd; margin-top: 20px; }
+        .header { color: #2c3e50; }
+    </style>
+</head>
+<body>
+    <h2 class="header">แปลงรายงาน PDF เป็นข้อความ</h2>
+    <input type="file" id="pdf-upload" accept=".pdf" />
+    <div id="status"></div>
+    <div id="output">ข้อความที่อ่านได้จะแสดงตรงนี้...</div>
+
+    <script>
+        const pdfjsLib = window['pdfjs-dist/build/pdf'];
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        document.getElementById('pdf-upload').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            document.getElementById('status').innerText = "กำลังประมวลผล...";
+
+            reader.onload = async function() {
+                const typedarray = new Uint8Array(this.result);
+                const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                let fullText = "";
+
+                // วนลูปอ่านทุกหน้า (ในตัวอย่างของคุณมี 1 หน้า [cite: 1])
+                for (let i = 1; i <= pdf.numPages; i++) {
+                    const page = await pdf.getPage(i);
+                    const textContent = await page.getTextContent();
+                    const pageText = textContent.items.map(item => item.str).join(" ");
+                    fullText += `--- หน้าที่ ${i} ---\n` + pageText + "\n\n";
+                }
+
+                document.getElementById('output').innerText = fullText;
+                document.getElementById('status').innerText = "เสร็จเรียบร้อย!";
+            };
+            reader.readAsArrayBuffer(file);
+        });
+    </script>
+</body>
+</html>
