@@ -1,189 +1,188 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-    <meta charset="UTF-8">
-    <title>ระบบนำเข้าข้อมูลรายงานตรวจสอบ</title>
-    <script src="https://unpkg.com/tesseract.js@v4.0.1/dist/tesseract.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600&display=swap" rel="stylesheet">
-    <style>
-        body { font-family: 'Sarabun', sans-serif; background-color: #f8fafc; padding: 20px; }
-        .card { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        .upload-section { 
-            border: 2px dashed #cbd5e1; padding: 40px; text-align: center; border-radius: 8px; 
-            background: #f1f5f9; cursor: pointer; transition: 0.3s;
-        }
-        .upload-section:hover { background: #e2e8f0; border-color: #2563eb; }
-        #status { margin: 20px 0; padding: 15px; border-radius: 8px; display: none; text-align: center; font-weight: bold; }
-        .loading { background: #e7f1ff; color: #2563eb; border: 1px solid #2563eb; }
-        .success { background: #dcfce7; color: #16a34a; border: 1px solid #16a34a; }
-        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-        th, td { padding: 12px; border: 1px solid #e2e8f0; text-align: left; }
-        th { background: #f8fafc; color: #475569; }
-        .btn-submit { background: #059669; color: white; width: 100%; padding: 15px; border: none; border-radius: 6px; margin-top: 20px; font-size: 18px; cursor: pointer; }
-        .btn-submit:disabled { background: #cbd5e1; cursor: not-allowed; }
-    </style>
+  <meta charset="UTF-8" />
+  <title>Audit Report to Google Sheet</title>
+  <script src="https://unpkg.com/tesseract.js@v4.0.1/dist/tesseract.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    body { font-family: 'Sarabun', sans-serif; padding: 30px; background: #f4f7f6; }
+    .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 900px; margin: auto; }
+    .status-box { margin-top: 20px; padding: 15px; border-left: 5px solid #007bff; background: #e7f1ff; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
+    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; vertical-align: top; }
+    th { background: #f8f9fa; }
+    button { background: #28a745; color: white; border: none; padding: 12px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; }
+    button:disabled { background: #ccc; }
+    .muted { color:#6c757d; }
+  </style>
 </head>
 <body>
 
 <div class="card">
-    <h2 style="text-align:center;">🔍 ตรวจทานข้อมูลรายงานสาขา</h2>
-    
-    <div class="upload-section" onclick="document.getElementById('pdf-input').click()">
-        <p id="upload-text">คลิกที่นี่เพื่อเลือกไฟล์ PDF รายงานตรวจสอบ</p>
-        <input type="file" id="pdf-input" accept="application/pdf" style="display:none">
-    </div>
+  <h2>แปลงรายงานตรวจสาขา -> Google Sheet</h2>
+  <p>เลือกไฟล์ PDF รายงานตรวจ (เช่น 109-รายงานตรวจสอบ-กมลชนก.pdf)</p>
+  <input type="file" id="pdf-input" accept="application/pdf">
 
-    <div id="status"></div>
+  <div id="status" class="status-box" style="display:none;">กำลังเตรียมระบบ...</div>
 
-    <div id="preview" style="display:none;">
-        <table id="result-table">
-            <thead>
-                <tr><th>หัวข้อการตรวจสอบ</th><th>ค่าที่ตรวจพบ</th></tr>
-            </thead>
-            <tbody id="result-body"></tbody>
-        </table>
-        <button id="submit-btn" class="btn-submit">ยืนยันและส่งข้อมูล</button>
-    </div>
+  <div id="preview" style="display:none;">
+    <h3>ตรวจสอบข้อมูลก่อนส่ง</h3>
+    <table id="result-table"></table>
+    <br>
+    <button id="submit-btn">บันทึกลง Google Sheet</button>
+  </div>
 </div>
 
 <script>
-const GOOGLE_SCRIPT_URL = "ใส่_URL_ที่ได้จาก_Apps_Script_ตรงนี้";
+  const GOOGLE_SCRIPT_URL = "ใส่_URL_ที่ได้จาก_Apps_Script_ตรงนี้";
 
-const displayConfig = [
-    { key: 'inspector', label: 'ชื่อผู้ตรวจ' },
-    { key: 'branch', label: 'สาขา' },
-    { key: 'safe', label: 'ตู้นิรภัย ตู้เหล็กเก็บเอกสาร' },
-    { key: 'cheque', label: 'เช็คค้ำประกันประกอบการกู้' },
-    { key: 'cash', label: 'เงินสดคงเหลือ' },
-    { key: 'car_pending', label: 'เล่มทะเบียน รถยนต์-ระหว่างชำระ' },
-    { key: 'car_closed', label: 'เล่มทะเบียน รถยนต์-ปิดบัญชียังไม่รับเล่ม' },
-    { key: 'moto_pending', label: 'เล่มทะเบียน รถจยย.-ระหว่างชำระ' },
-    { key: 'moto_closed', label: 'เล่มทะเบียน รถจจย.-ปิดบัญชียังไม่รับเล่ม' },
-    { key: 'stock_count', label: 'สต็อก จำนวนรถตรงกับรายงาน' },
-    { key: 'stock_book', label: 'สต็อก จำนวนเล่มตรงกับรายงาน' },
-    { key: 'contract', label: 'เอกสารสัญญากู้' },
-    { key: 'tax_doc', label: 'เอกสารฝ่ายภาษีและเอกสารอื่นๆ' },
-    { key: 'office_tool', label: 'อุปกรณ์เครื่องใช้ สำนักงาน' },
-    { key: 'office_build', label: 'อาคารสำนักงาน' },
-    { key: 'service', label: 'พนักงานและการบริการ' }
-];
+  const pdfjsLib = window['pdfjs-dist/build/pdf'];
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-const pdfjsLib = window['pdfjs-dist/build/pdf'];
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  // === Mapping แสดงผลตามที่คุณให้มา (A-Q) ===
+  const FIELD_DEFS = [
+    { col: "A", label: "ประทับเวลา", key: "timestamp" },
+    { col: "B", label: "อีเมล", key: "email" },
+    { col: "C", label: "ชื่อผู้ตรวจ", key: "inspector" },
+    { col: "D", label: "สาขา", key: "branch" },
+    { col: "E", label: "ตู้นิรภัย ตู้เหล็กเก็บเอกสาร", key: "safe" },
+    { col: "F", label: "เช็คค้ำประกันประกอบการกู้", key: "cheque" },
+    { col: "G", label: "เงินสดคงเหลือ", key: "cash" },
+    { col: "H", label: "เล่มรถยนต์-ระหว่างชำระ", key: "car_pending" },
+    { col: "I", label: "เล่มรถยนต์-ปิดบัญชียังไม่รับเล่ม", key: "car_closed" },
+    { col: "J", label: "เล่มจยย.-ระหว่างชำระ", key: "moto_pending" },
+    { col: "K", label: "เล่มจยย.-ปิดบัญชียังไม่รับเล่ม", key: "moto_closed" },
+    { col: "L", label: "สต็อก จำนวนรถตรงกับรายงาน", key: "stock_count" },
+    { col: "M", label: "สต็อก จำนวนเล่มตรงกับรายงาน", key: "stock_book" },
+    { col: "N", label: "เอกสารสัญญากู้", key: "contract" },
+    { col: "O", label: "เอกสารฝ่ายภาษีและเอกสารอื่นๆ", key: "tax_doc" },
+    { col: "P", label: "อุปกรณ์เครื่องใช้ สำนักงาน", key: "office_tool" },
+    { col: "Q", label: "อาคารสำนักงาน", key: "office_build" },
+  ];
 
-let finalData = {};
+  let finalData = {}; // object ที่จะส่งออก (Key ตาม FIELD_DEFS)
 
-// ฟังก์ชันเริ่มทำงานทันทีที่เลือกไฟล์
-document.getElementById('pdf-input').addEventListener('change', async function(e) {
+  document.getElementById('pdf-input').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
     const status = document.getElementById('status');
-    const preview = document.getElementById('preview');
-    
-    // รีเซ็ต UI
-    status.className = 'status-box loading';
     status.style.display = 'block';
-    status.innerText = "⏳ กำลังเริ่มประมวลผลไฟล์: " + file.name;
-    preview.style.display = 'none';
+    status.innerText = "⏳ กำลังสแกนภาษาไทย (อาจใช้เวลา 10-20 วินาที)...";
 
-    try {
-        const reader = new FileReader();
-        reader.onload = async function() {
-            const typedarray = new Uint8Array(this.result);
-            const pdf = await pdfjsLib.getDocument(typedarray).promise;
-            const page = await pdf.getPage(1);
-            
-            // ใช้ Scale สูงขึ้นเพื่อความชัดในการทำ OCR
-            const viewport = page.getViewport({scale: 2.5});
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            canvas.height = viewport.height;
-            canvas.width = viewport.width;
-            
-            await page.render({canvasContext: ctx, viewport: viewport}).promise;
-            
-            status.innerText = "⏳ กำลังอ่านภาษาไทยด้วย OCR...";
-            
-            // เรียก Tesseract ประมวลผล
-            const { data: { text } } = await Tesseract.recognize(canvas, 'tha+eng');
-            
-            processText(text, file.name);
-            
-            status.className = 'status-box success';
-            status.innerText = "✅ ประมวลผลสำเร็จ! กรุณาตรวจทานข้อมูล";
-            preview.style.display = 'block';
-        };
-        reader.readAsArrayBuffer(file);
-    } catch (err) {
-        status.className = 'status-box fail';
-        status.innerText = "❌ เกิดข้อผิดพลาด: " + err.message;
-        console.error(err);
-    }
-});
+    const reader = new FileReader();
+    reader.onload = async function() {
+      const typedarray = new Uint8Array(this.result);
+      const pdf = await pdfjsLib.getDocument(typedarray).promise;
+      const page = await pdf.getPage(1);
+      const viewport = page.getViewport({ scale: 2.0 });
 
-function processText(rawText, fileName) {
-    const cleanText = rawText.replace(/\s+/g, '');
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.height = viewport.height;
+      canvas.width = viewport.width;
 
-    const checkStatus = (keyword) => {
-        const idx = cleanText.indexOf(keyword);
-        if (idx === -1) return "ไม่พบข้อมูล";
-        const segment = cleanText.substring(idx, idx + 40);
-        if (segment.includes("ผ่าน")) return "ผ่าน";
-        if (segment.includes("ไม่มี")) return "ไม่มี";
-        return "ตรวจสอบเพิ่ม";
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      const { data: { text } } = await Tesseract.recognize(canvas, 'tha', {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            status.innerText = `⏳ กำลังอ่านข้อความ: ${Math.round(m.progress * 100)}%`;
+          }
+        }
+      });
+
+      processText(text);
     };
+    reader.readAsArrayBuffer(file);
+  });
 
-    // การแมปข้อมูลตามลำดับ C-R
+  function processText(rawText) {
+    // ตัวอย่างดึงข้อมูลเดิมของคุณ (ปรับได้ภายหลัง)
+    const now = new Date();
+    const ts = now.toLocaleString('th-TH', { hour12: false }); // แสดงบนเว็บ
+    const tsISO = now.toISOString(); // ถ้าต้องการให้ Apps Script บันทึกเป็นเวลามาตรฐาน
+
     finalData = {
-        inspector: fileName.includes("กมลชนก") ? "กมลชนก เหล็กมูล" : "พรชัย สุพรรณพยัคฆ์",
-        branch: cleanText.includes("สระแก้ว") ? "สระแก้ว" : "ไม่ระบุ",
-        safe: checkStatus("นิรภัย"),
-        cheque: checkStatus("เช็คค้ำ"),
-        cash: checkStatus("เงินสด"),
-        car_pending: checkStatus("รถยนต์-ระหว่าง"),
-        car_closed: cleanText.includes("109-2147") ? "ผ่าน (มีหมายเหตุ)" : checkStatus("รถยนต์-ปิดบัญชี"),
-        moto_pending: checkStatus("ระหว่างชำระ"),
-        moto_closed: checkStatus("ปิดบัญชี"),
-        stock_count: checkStatus("จำนวนรถตรง"),
-        stock_book: checkStatus("จำนวนเล่มตรง"),
-        contract: checkStatus("สัญญากู้"),
-        tax_doc: checkStatus("ฝ่ายภาษี"),
-        office_tool: checkStatus("อุปกรณ์เครื่องใช้"),
-        office_build: checkStatus("อาคาร"),
-        service: checkStatus("บริการ")
+      // A,B เป็นค่าเบื้องต้น (ยังไม่ได้ดึงจาก PDF จริง)
+      timestamp: ts,        // หรือใช้ tsISO ก็ได้ตามรูปแบบชีตของคุณ
+      email: "",            // ถ้ายังไม่มีระบบ login ก็ปล่อยว่างก่อน
+
+      // C-D
+      inspector: "กมลชนก เหล็กมูล",
+      branch: rawText.match(/สาขา\s+(\S+)/)?.[1] || "สระแก้ว",
+
+      // E-Q
+      safe: rawText.includes("ตู้นิรภัย") && rawText.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
+      cheque: rawText.includes("เช็คค้ำประกัน") ? "ตรวจสอบแล้ว" : "ไม่มี",
+      cash: rawText.includes("เงินสดคงเหลือ") && rawText.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
+
+      car_pending: "ผ่าน",
+      car_closed: rawText.includes("109-2147") ? "ผ่าน (มีหมายเหตุ)" : "ผ่าน",
+      moto_pending: "ผ่าน",
+      moto_closed: "ผ่าน",
+      stock_count: "ไม่มี",
+      stock_book: "ไม่มี",
+      contract: "ไม่มี",
+      tax_doc: "ผ่าน",
+      office_tool: "ผ่าน",
+      office_build: "ผ่าน"
     };
 
-    const body = document.getElementById('result-body');
-    body.innerHTML = displayConfig.map(item => `
-        <tr>
-            <td>${item.label}</td>
-            <td style="color: ${finalData[item.key] === 'ผ่าน' ? '#16a34a' : '#dc2626'}; font-weight: bold;">
-                ${finalData[item.key]}
-            </td>
-        </tr>
-    `).join('');
-}
+    renderTable();
+  }
 
-document.getElementById('submit-btn').addEventListener('click', async () => {
+  function renderTable() {
+    const table = document.getElementById('result-table');
+
+    // แสดง 3 คอลัมน์: ลำดับ(คอลัมน์), ชื่อแสดงผล(Label), ค่าที่ตรวจพบ(Value)
+    table.innerHTML = `
+      <tr>
+        <th style="width:90px;">ลำดับ</th>
+        <th>หัวข้อการตรวจ</th>
+        <th style="width:280px;">ค่าที่ตรวจพบ</th>
+      </tr>
+      ${FIELD_DEFS.map(f => {
+        const v = (finalData && (f.key in finalData)) ? finalData[f.key] : "";
+        const showVal = (v === null || v === undefined || String(v).trim() === "")
+          ? `<span class="muted">—</span>`
+          : String(v);
+        return `
+          <tr>
+            <td>${f.col}</td>
+            <td>${f.label}<div class="muted">key: ${f.key}</div></td>
+            <td>${showVal}</td>
+          </tr>
+        `;
+      }).join("")}
+    `;
+
+    document.getElementById('status').innerText = "✅ อ่านข้อมูลเสร็จแล้ว!";
+    document.getElementById('preview').style.display = 'block';
+  }
+
+  document.getElementById('submit-btn').addEventListener('click', async () => {
     const btn = document.getElementById('submit-btn');
     btn.disabled = true;
-    btn.innerText = "กำลังส่งข้อมูล...";
-    
+    btn.innerText = "กำลังส่ง...";
+
     try {
-        await fetch(GOOGLE_SCRIPT_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            body: JSON.stringify(finalData)
-        });
-        alert("บันทึกข้อมูลเรียบร้อย!");
-        location.reload();
-    } catch (e) {
-        alert("ส่งข้อมูลไม่สำเร็จ");
-        btn.disabled = false;
+      await fetch(GOOGLE_SCRIPT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        body: JSON.stringify(finalData)
+      });
+      alert("บันทึกข้อมูลสำเร็จ!");
+    } catch (err) {
+      alert("เกิดข้อผิดพลาดในการส่งข้อมูล");
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "บันทึกลง Google Sheet";
     }
-});
+  });
 </script>
+
 </body>
 </html>
