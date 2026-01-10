@@ -2,28 +2,31 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <title>Excel Report Extractor - Fixed Cell Mode</title>
+  <title>Excel Report Extractor - Updated Cells</title>
   <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
   <style>
-    body { font-family: 'Sarabun', sans-serif; padding: 20px; background: #f4f7f6; }
-    .container { max-width: 900px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
-    .upload-zone { border: 2px dashed #3498db; padding: 40px; text-align: center; border-radius: 10px; background: #ebf5fb; cursor: pointer; }
-    #status { padding: 15px; margin: 20px 0; border-radius: 5px; text-align: center; font-weight: bold; background: #d4edda; color: #155724; display: none; }
+    body { font-family: 'Sarabun', sans-serif; padding: 20px; background: #f4f7f6; color: #333; }
+    .container { max-width: 950px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+    h2 { text-align: center; color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 10px; }
+    .upload-zone { border: 2px dashed #3498db; padding: 30px; text-align: center; border-radius: 10px; background: #f9fcff; cursor: pointer; margin-bottom: 20px; }
+    #status { padding: 12px; margin-bottom: 20px; border-radius: 5px; text-align: center; font-weight: bold; display: none; }
+    .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
     table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-    th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+    th, td { border: 1px solid #dee2e6; padding: 12px; text-align: left; }
     th { background: #3498db; color: white; }
-    input[type="text"] { width: 95%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
-    .btn-save { background: #27ae60; color: white; border: none; padding: 15px; border-radius: 8px; width: 100%; font-size: 18px; cursor: pointer; margin-top: 20px; }
-    .header-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; background: #f8f9fa; padding: 15px; border-radius: 8px; }
+    tr:nth-child(even) { background: #f8f9fa; }
+    input[type="text"] { width: 95%; padding: 8px; border: 1px solid #ced4da; border-radius: 4px; font-size: 14px; }
+    .btn-save { background: #28a745; color: white; border: none; padding: 15px; border-radius: 8px; width: 100%; font-size: 18px; cursor: pointer; margin-top: 20px; font-weight: bold; }
+    .header-info { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; background: #e9ecef; padding: 15px; border-radius: 8px; }
   </style>
 </head>
 <body>
 
 <div class="container">
-  <h2>📊 ระบบดึงข้อมูลรายงานจาก Excel (Fixed Cell)</h2>
+  <h2>📊 ระบบดึงข้อมูลจาก Excel (ล็อกพิกัดใหม่)</h2>
   
   <div class="upload-zone" onclick="document.getElementById('excel-input').click()">
-    <p>📂 คลิกเพื่อเลือกไฟล์ Excel (Sheet: สรุปผลตรวจ)</p>
+    <p>📂 <b>คลิกเพื่อเลือกไฟล์ Excel</b> (Sheet: สรุปผลตรวจ)</p>
     <input type="file" id="excel-input" accept=".xlsx, .xls" style="display:none">
   </div>
 
@@ -33,67 +36,71 @@
     <div class="header-info">
       <div><b>สาขา:</b> <input type="text" id="field-branch"></div>
       <div><b>วันที่ตรวจ:</b> <input type="text" id="field-date"></div>
-      <div><b>หัวหน้าสาขา (ผู้รับผิดชอบ):</b> <input type="text" id="field-staff"></div>
-      <div><b>ผู้ตรวจ:</b> <input type="text" id="field-inspector"></div>
+      <div><b>ชื่อผู้รับผิดชอบดูแล สนง (ซ้าย):</b> <input type="text" id="field-staff"></div>
+      <div><b>ชื่อพนักงานผู้ตรวจ (ขวา):</b> <input type="text" id="field-inspector"></div>
     </div>
 
     <table>
       <thead>
-        <tr><th>หัวข้อการตรวจ</th><th>รายละเอียด/ผลการตรวจ</th></tr>
+        <tr><th style="width: 35%;">หัวข้อการตรวจ</th><th>รายละเอียด / หมายเหตุ</th></tr>
       </thead>
       <tbody id="table-body"></tbody>
     </table>
-    <button id="save-btn" class="btn-save">💾 บันทึกลง Google Sheet</button>
+    <button id="save-btn" class="btn-save">💾 บันทึกข้อมูลเข้า Google Sheet</button>
   </div>
 </div>
 
 <script>
-  const GOOGLE_SCRIPT_URL = "ใส่_URL_APPS_SCRIPT_ที่นี่";
+  const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbysSyduVxM-HtuGodps2lrLV7CiN5Y2wKOc_Wm3LdMMq3RI5J6hpjOvIoRn5pvwa8HK/exec";
 
-  // ล็อกตำแหน่งเซลล์ตามที่คุณระบุ
+  // ล็อกตำแหน่งเซลล์ตามที่คุณแก้ไขมาล่าสุด
   const CELL_MAPPING = [
-    { key: "safe", label: "ตู้นิรภัย,ตู้เหล็กเก็บเอกสาร", cells: ["H7", "C8"] },
-    { key: "cheque", label: "เช็คค้ำประกันประกอบการกู้", cells: ["H9", "C10"] },
-    { key: "cash", label: "เงินสดคงเหลือ", cells: ["H14"] },
-    { key: "car_pending", label: "เล่มทะเบียนรถยนต์-ระหว่างชำระ", cells: ["H14"] }, // พิกัดซ้ำตามระบุ
-    { key: "car_closed", label: "รถยนต์-ปิดบัญชียังไม่รับเล่ม", cells: ["H15"] },
-    { key: "moto_pending", label: "จยย.-ระหว่างชำระ", cells: ["H16"] },
-    { key: "stock_count", label: "จำนวนรถตรงกับรายงาน", cells: ["H20"] },
-    { key: "stock_book", label: "จำนวนเล่มตรงกับรายงาน", cells: ["H21"] },
-    { key: "contract", label: "เอกสาร สัญญากู้", cells: ["H23"] },
-    { key: "tax_doc", label: "เอกสารฝ่ายภาษีและเอกสารอื่นๆ", cells: ["H25"] },
-    { key: "office_tool", label: "อุปกรณ์เครื่องใช้สำนักงาน", cells: ["H27"] },
-    { key: "office_build", label: "อาคารสำนักงาน", cells: ["H29"] },
-    { key: "service", label: "พนักงานและการบริการ", cells: ["H31"] }
+    { key: "safe", label: "1. ตู้นิรภัย,ตู้เหล็กเก็บเอกสาร", cells: ["G7", "B8"] },
+    { key: "cheque", label: "2. เช็คค้ำประกันประกอบการกู้", cells: ["G9", "B10"] },
+    { key: "cash", label: "3. เงินสดคงเหลือ", cells: ["g11"] },
+    { key: "car_pending", label: "4.2 เล่มทะเบียนรถยนต์-ระหว่างชำระ", cells: ["g14"] },
+    { key: "car_closed", label: "4.3 รถยนต์-ปิดบัญชียังไม่รับเล่ม", cells: ["g15"] },
+    { key: "moto_pending", label: "4.4 จยย.-ระหว่างชำระ", cells: ["g16"] },
+    { key: "moto_closed", label: "4.5 จยย.-ปิดบัญชี (หมายเหตุ)", cells: ["g17"] },
+    { key: "stock_count", label: "5.2 จำนวนรถตรงกับรายงาน", cells: ["g20"] },
+    { key: "stock_book", label: "5.3 จำนวนเล่มตรงกับรายงาน", cells: ["g21"] },
+    { key: "contract", label: "6. เอกสาร สัญญากู้", cells: ["g23"] },
+    { key: "tax_doc", label: "7. เอกสารฝ่ายภาษีและเอกสารอื่นๆ", cells: ["g25"] },
+    { key: "office_tool", label: "8. อุปกรณ์เครื่องใช้สำนักงาน", cells: ["g27"] },
+    { key: "office_build", label: "9. อาคารสำนักงาน", cells: ["g29"] },
+    { key: "service", label: "10. พนักงานและการบริการ", cells: ["g31"] }
   ];
 
   let finalData = {};
 
   document.getElementById('excel-input').addEventListener('change', function(e) {
     const file = e.target.files[0];
-    const reader = new FileReader();
+    if (!file) return;
 
+    const reader = new FileReader();
     reader.onload = function(event) {
       const data = new Uint8Array(event.target.result);
       const workbook = XLSX.read(data, { type: 'array' });
       
-      // เลือก Sheet ชื่อ "สรุปผลตรวจ"
       const sheetName = "สรุปผลตรวจ";
       const worksheet = workbook.Sheets[sheetName];
 
       if (!worksheet) {
-        alert("❌ ไม่พบ Sheet ชื่อ '" + sheetName + "'");
+        alert("❌ ไม่พบ Sheet ชื่อ '" + sheetName + "' กรุณาตรวจสอบชื่อชีทในไฟล์ Excel");
         return;
       }
 
-      // ฟังก์ชันช่วยดึงค่าจากเซลล์
-      const getVal = (cell) => worksheet[cell] ? worksheet[cell].v : "";
+      const getVal = (cell) => {
+        if (!cell) return "";
+        const addr = cell.toUpperCase();
+        return worksheet[addr] ? String(worksheet[addr].v).trim() : "";
+      };
 
-      // ดึงข้อมูลทั่วไป
-      document.getElementById('field-branch').value = getVal('F1');
-      document.getElementById('field-date').value = getVal('F3');
-      document.getElementById('field-staff').value = getVal('E35');
-      document.getElementById('field-inspector').value = getVal('M35');
+      // อัปเดตข้อมูลหัวข้อ (แก้ไขตามพิกัดที่คุณระบุ)
+      document.getElementById('field-branch').value = getVal('E1');
+      document.getElementById('field-date').value = getVal('E3');
+      document.getElementById('field-staff').value = getVal('D35');
+      document.getElementById('field-inspector').value = getVal('L35'); // สมมติให้ L35 เป็นพิกัดขวาตามฟอร์ม
 
       // ดึงรายละเอียดตามหัวข้อ
       const tbody = document.getElementById('table-body');
@@ -101,15 +108,19 @@
       finalData = { timestamp: new Date().toLocaleString('th-TH') };
 
       CELL_MAPPING.forEach(item => {
-        // รวมข้อมูลหากระบุหลายเซลล์ (เช่น H7 และ C8)
-        const val = item.cells.map(c => getVal(c)).filter(v => v).join(" | ");
+        const val = item.cells.map(c => getVal(c)).filter(v => v !== "").join(" | ");
         finalData[item.key] = val;
 
-        tbody.innerHTML += `<tr><td>${item.label}</td><td><input type="text" value="${val}" onchange="finalData['${item.key}']=this.value"></td></tr>`;
+        tbody.innerHTML += `<tr>
+          <td>${item.label}</td>
+          <td><input type="text" value="${val}" onchange="finalData['${item.key}']=this.value"></td>
+        </tr>`;
       });
 
-      document.getElementById('status').style.display = 'block';
-      document.getElementById('status').innerText = "✅ ดึงข้อมูลจาก Excel สำเร็จ!";
+      const status = document.getElementById('status');
+      status.className = 'success';
+      status.style.display = 'block';
+      status.innerText = "✅ ดึงข้อมูลจากไฟล์ Excel เรียบร้อยแล้ว!";
       document.getElementById('preview-area').style.display = 'block';
     };
     reader.readAsArrayBuffer(file);
@@ -123,15 +134,22 @@
 
     const btn = document.getElementById('save-btn');
     btn.disabled = true;
-    btn.innerText = "⏳ กำลังบันทึก...";
+    btn.innerText = "⏳ กำลังส่งข้อมูลไปยัง Google Sheet...";
 
     try {
-      await fetch(GOOGLE_SCRIPT_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(finalData) });
-      alert("🚀 บันทึกข้อมูลเข้า Google Sheet เรียบร้อย!");
+      // ส่งข้อมูลไปยัง Google Apps Script
+      await fetch(GOOGLE_SCRIPT_URL, { 
+        method: 'POST', 
+        mode: 'no-cors', 
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(finalData) 
+      });
+      alert("🚀 บันทึกข้อมูลสำเร็จ!");
       location.reload();
     } catch (e) {
-      alert("❌ เกิดข้อผิดพลาด");
+      alert("❌ เกิดข้อผิดพลาดในการเชื่อมต่อ");
       btn.disabled = false;
+      btn.innerText = "💾 บันทึกข้อมูลเข้า Google Sheet";
     }
   });
 </script>
