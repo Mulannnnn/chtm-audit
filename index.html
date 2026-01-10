@@ -2,154 +2,245 @@
 <html lang="th">
 <head>
   <meta charset="UTF-8">
-  <title>Excel Report Extractor - Updated Cells</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>สรุปผลการตรวจ</title>
   <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600&display=swap" rel="stylesheet">
   <style>
-    body { font-family: 'Sarabun', sans-serif; padding: 20px; background: #f4f7f6; color: #333; }
-    .container { max-width: 950px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
-    h2 { text-align: center; color: #2c3e50; border-bottom: 2px solid #3498db; padding-bottom: 10px; }
-    .upload-zone { border: 2px dashed #3498db; padding: 30px; text-align: center; border-radius: 10px; background: #f9fcff; cursor: pointer; margin-bottom: 20px; }
-    #status { padding: 12px; margin-bottom: 20px; border-radius: 5px; text-align: center; font-weight: bold; display: none; }
-    .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-    th, td { border: 1px solid #dee2e6; padding: 12px; text-align: left; }
-    th { background: #3498db; color: white; }
-    tr:nth-child(even) { background: #f8f9fa; }
-    input[type="text"] { width: 95%; padding: 8px; border: 1px solid #ced4da; border-radius: 4px; font-size: 14px; }
-    .btn-save { background: #28a745; color: white; border: none; padding: 15px; border-radius: 8px; width: 100%; font-size: 18px; cursor: pointer; margin-top: 20px; font-weight: bold; }
-    .header-info { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; background: #e9ecef; padding: 15px; border-radius: 8px; }
+    :root {
+      --primary-purple: #5f0e8a; 
+      --success-green: #27AE60;
+      --light-bg: #F9FAFB;
+      --text-main: #2D3436;
+    }
+
+    body {
+      font-family: 'Noto Sans Thai', sans-serif;
+      background-color: var(--light-bg);
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      padding: 50px 20px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 850px;
+      background: #FFFFFF;
+      padding: 40px;
+      border-radius: 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04);
+    }
+
+    h1 {
+      text-align: center;
+      color: var(--primary-purple);
+      margin-bottom: 40px;
+    }
+
+    .drop-zone {
+      border: 2px dashed #CBD5E0;
+      border-radius: 16px;
+      padding: 60px 20px;
+      text-align: center;
+      cursor: pointer;
+      background-color: #FFFFFF;
+      transition: 0.3s;
+    }
+
+    .drop-zone:hover {
+      border-color: var(--primary-purple);
+      background-color: #F8F4FF;
+    }
+
+    .info-section {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 25px;
+      margin-top: 40px;
+      padding-top: 30px;
+      border-top: 1px solid #E2E8F0;
+    }
+
+    .input-box { display: flex; flex-direction: column; }
+    .input-box label { font-size: 14px; color: #A0AEC0; margin-bottom: 8px; }
+    .input-box input { padding: 12px; border: 1px solid #E2E8F0; border-radius: 10px; outline: none; }
+    .input-box input:focus { border-color: var(--primary-purple); }
+
+    table { width: 100%; border-collapse: collapse; margin-top: 35px; }
+    th { text-align: left; color: #A0AEC0; font-size: 13px; padding-bottom: 15px; }
+    td { padding: 15px 0; border-bottom: 1px solid #F1F5F9; }
+
+    .btn-send {
+      width: 100%;
+      background-color: var(--primary-purple);
+      color: white;
+      border: none;
+      padding: 18px;
+      border-radius: 14px;
+      font-size: 18px;
+      cursor: pointer;
+      margin-top: 40px;
+    }
+
+    /* --- ส่วนที่แก้ไข: LOADING & SUCCESS OVERLAY --- */
+    #loading-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(255, 255, 255, 0.98);
+      z-index: 2000;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+    }
+
+    .loader {
+      border: 5px solid #f3f3f3;
+      border-top: 5px solid var(--primary-purple);
+      border-radius: 50%;
+      width: 50px; height: 50px;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    /* Success Checkmark สไตล์ใหม่ให้ขึ้นแน่นอน */
+    .success-icon-wrapper {
+      display: none;
+      width: 80px;
+      height: 80px;
+      background-color: var(--success-green);
+      border-radius: 50%;
+      position: relative;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .success-icon-wrapper::after {
+      content: '';
+      display: block;
+      width: 20px;
+      height: 40px;
+      border: solid white;
+      border-width: 0 5px 5px 0;
+      transform: rotate(45deg);
+      margin-top: -5px;
+    }
+
+    .status-txt { margin-top: 25px; font-size: 20px; font-weight: 500; color: var(--text-main); }
   </style>
 </head>
 <body>
 
-<div class="container">
-  <h2>📊 ระบบดึงข้อมูลจาก Excel (ล็อกพิกัดใหม่)</h2>
-  
-  <div class="upload-zone" onclick="document.getElementById('excel-input').click()">
-    <p>📂 <b>คลิกเพื่อเลือกไฟล์ Excel</b> (Sheet: สรุปผลตรวจ)</p>
+<div id="loading-overlay">
+  <div id="loader-spin" class="loader"></div>
+  <div id="success-box" class="success-icon-wrapper"></div>
+  <div class="status-txt" id="status-label">กำลังดำเนินการ...</div>
+</div>
+
+<div class="card">
+  <h1>สรุปผลการตรวจ</h1>
+
+  <div class="drop-zone" onclick="document.getElementById('excel-input').click()">
+    <span style="font-size: 40px;">📁</span>
+    <p><b>เลือกไฟล์รายงานการตรวจ (Excel)</b></p>
     <input type="file" id="excel-input" accept=".xlsx, .xls" style="display:none">
   </div>
 
-  <div id="status"></div>
-
-  <div id="preview-area" style="display:none;">
-    <div class="header-info">
-      <div><b>สาขา:</b> <input type="text" id="field-branch"></div>
-      <div><b>วันที่ตรวจ:</b> <input type="text" id="field-date"></div>
-      <div><b>ชื่อผู้รับผิดชอบดูแล สนง (ซ้าย):</b> <input type="text" id="field-staff"></div>
-      <div><b>ชื่อพนักงานผู้ตรวจ (ขวา):</b> <input type="text" id="field-inspector"></div>
+  <div id="content-preview" style="display:none;">
+    <div class="info-section">
+      <div class="input-box"><label>ชื่อสาขา</label><input type="text" id="f-branch"></div>
+      <div class="input-box"><label>วันที่ตรวจ</label><input type="text" id="f-date"></div>
+      <div class="input-box"><label>ผู้รับผิดชอบดูแล สนง</label><input type="text" id="f-staff"></div>
+      <div class="input-box"><label>พนักงานผู้ตรวจ</label><input type="text" id="f-inspector"></div>
     </div>
-
-    <table>
-      <thead>
-        <tr><th style="width: 35%;">หัวข้อการตรวจ</th><th>รายละเอียด / หมายเหตุ</th></tr>
-      </thead>
-      <tbody id="table-body"></tbody>
+    <table id="data-table">
+      <thead><tr><th>หัวข้อการตรวจ</th><th>รายละเอียด</th></tr></thead>
+      <tbody id="data-rows"></tbody>
     </table>
-    <button id="save-btn" class="btn-save">💾 บันทึกข้อมูลเข้า Google Sheet</button>
+    <button class="btn-send" id="submit-btn">บันทึกข้อมูลเข้า Google Sheet</button>
   </div>
 </div>
 
 <script>
-  const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbysSyduVxM-HtuGodps2lrLV7CiN5Y2wKOc_Wm3LdMMq3RI5J6hpjOvIoRn5pvwa8HK/exec";
+  const APP_URL = "https://script.google.com/macros/s/AKfycbysSyduVxM-HtuGodps2lrLV7CiN5Y2wKOc_Wm3LdMMq3RI5J6hpjOvIoRn5pvwa8HK/exec";
 
-  // ล็อกตำแหน่งเซลล์ตามที่คุณแก้ไขมาล่าสุด
-  const CELL_MAPPING = [
-    { key: "safe", label: "1. ตู้นิรภัย,ตู้เหล็กเก็บเอกสาร", cells: ["G7", "B8"] },
+  const MAPPING = [
+    { key: "safe", label: "1. ตู้นิรภัย, ตู้เหล็กเก็บเอกสาร", cells: ["G7", "B8"] },
     { key: "cheque", label: "2. เช็คค้ำประกันประกอบการกู้", cells: ["G9", "B10"] },
-    { key: "cash", label: "3. เงินสดคงเหลือ", cells: ["g11"] },
-    { key: "car_pending", label: "4.2 เล่มทะเบียนรถยนต์-ระหว่างชำระ", cells: ["g14"] },
-    { key: "car_closed", label: "4.3 รถยนต์-ปิดบัญชียังไม่รับเล่ม", cells: ["g15"] },
-    { key: "moto_pending", label: "4.4 จยย.-ระหว่างชำระ", cells: ["g16"] },
-    { key: "moto_closed", label: "4.5 จยย.-ปิดบัญชี (หมายเหตุ)", cells: ["g17"] },
-    { key: "stock_count", label: "5.2 จำนวนรถตรงกับรายงาน", cells: ["g20"] },
-    { key: "stock_book", label: "5.3 จำนวนเล่มตรงกับรายงาน", cells: ["g21"] },
-    { key: "contract", label: "6. เอกสาร สัญญากู้", cells: ["g23"] },
-    { key: "tax_doc", label: "7. เอกสารฝ่ายภาษีและเอกสารอื่นๆ", cells: ["g25"] },
-    { key: "office_tool", label: "8. อุปกรณ์เครื่องใช้สำนักงาน", cells: ["g27"] },
-    { key: "office_build", label: "9. อาคารสำนักงาน", cells: ["g29"] },
-    { key: "service", label: "10. พนักงานและการบริการ", cells: ["g31"] }
+    { key: "cash", label: "3. เงินสดคงเหลือ", cells: ["G11"] },
+    { key: "car_pending", label: "4.2 เล่มทะเบียนรถยนต์-ระหว่างชำระ", cells: ["G14"] },
+    { key: "car_closed", label: "4.3 รถยนต์-ปิดบัญชียังไม่รับเล่ม", cells: ["G15"] },
+    { key: "moto_pending", label: "4.4 จยย.-ระหว่างชำระ", cells: ["G16"] },
+    { key: "moto_closed", label: "4.5 จยย.-ปิดบัญชี (หมายเหตุ)", cells: ["G17"] },
+    { key: "stock_count", label: "5.2 จำนวนรถตรงกับรายงาน", cells: ["G20"] },
+    { key: "stock_book", label: "5.3 จำนวนเล่มตรงกับรายงาน", cells: ["G21"] },
+    { key: "contract", label: "6. เอกสาร สัญญากู้", cells: ["G23"] },
+    { key: "tax_doc", label: "7. เอกสารฝ่ายภาษีและอื่นๆ", cells: ["G25"] },
+    { key: "office_tool", label: "8. อุปกรณ์เครื่องใช้สำนักงาน", cells: ["G27"] },
+    { key: "office_build", label: "9. อาคารสำนักงาน", cells: ["G29"] },
+    { key: "service", label: "10. พนักงานและการบริการ", cells: ["G31"] }
   ];
 
-  let finalData = {};
+  let payload = {};
 
   document.getElementById('excel-input').addEventListener('change', function(e) {
     const file = e.target.files[0];
-    if (!file) return;
-
     const reader = new FileReader();
     reader.onload = function(event) {
       const data = new Uint8Array(event.target.result);
       const workbook = XLSX.read(data, { type: 'array' });
-      
-      const sheetName = "สรุปผลตรวจ";
-      const worksheet = workbook.Sheets[sheetName];
+      const sheet = workbook.Sheets["สรุปผลตรวจ"];
+      const get = (c) => sheet[c.toUpperCase()] ? String(sheet[c.toUpperCase()].v).trim() : "";
 
-      if (!worksheet) {
-        alert("❌ ไม่พบ Sheet ชื่อ '" + sheetName + "' กรุณาตรวจสอบชื่อชีทในไฟล์ Excel");
-        return;
-      }
+      document.getElementById('f-branch').value = get('E1');
+      document.getElementById('f-date').value = get('E3');
+      document.getElementById('f-staff').value = get('D35');
+      document.getElementById('f-inspector').value = get('L35');
 
-      const getVal = (cell) => {
-        if (!cell) return "";
-        const addr = cell.toUpperCase();
-        return worksheet[addr] ? String(worksheet[addr].v).trim() : "";
-      };
+      const body = document.getElementById('data-rows');
+      body.innerHTML = "";
+      payload = {};
 
-      // อัปเดตข้อมูลหัวข้อ (แก้ไขตามพิกัดที่คุณระบุ)
-      document.getElementById('field-branch').value = getVal('E1');
-      document.getElementById('field-date').value = getVal('E3');
-      document.getElementById('field-staff').value = getVal('D35');
-      document.getElementById('field-inspector').value = getVal('L35'); // สมมติให้ L35 เป็นพิกัดขวาตามฟอร์ม
-
-      // ดึงรายละเอียดตามหัวข้อ
-      const tbody = document.getElementById('table-body');
-      tbody.innerHTML = "";
-      finalData = { timestamp: new Date().toLocaleString('th-TH') };
-
-      CELL_MAPPING.forEach(item => {
-        const val = item.cells.map(c => getVal(c)).filter(v => v !== "").join(" | ");
-        finalData[item.key] = val;
-
-        tbody.innerHTML += `<tr>
-          <td>${item.label}</td>
-          <td><input type="text" value="${val}" onchange="finalData['${item.key}']=this.value"></td>
-        </tr>`;
+      MAPPING.forEach(m => {
+        const val = m.cells.map(c => get(c)).filter(v => v).join(" & ");
+        payload[m.key] = val;
+        body.innerHTML += `<tr><td>${m.label}</td><td><input style="width:100%;border:none;outline:none;" type="text" value="${val}" onchange="payload['${m.key}']=this.value"></td></tr>`;
       });
-
-      const status = document.getElementById('status');
-      status.className = 'success';
-      status.style.display = 'block';
-      status.innerText = "✅ ดึงข้อมูลจากไฟล์ Excel เรียบร้อยแล้ว!";
-      document.getElementById('preview-area').style.display = 'block';
+      document.getElementById('content-preview').style.display = 'block';
     };
     reader.readAsArrayBuffer(file);
   });
 
-  document.getElementById('save-btn').addEventListener('click', async () => {
-    finalData.branch = document.getElementById('field-branch').value;
-    finalData.date = document.getElementById('field-date').value;
-    finalData.staff = document.getElementById('field-staff').value;
-    finalData.inspector = document.getElementById('field-inspector').value;
+  document.getElementById('submit-btn').addEventListener('click', async () => {
+    payload.branch = document.getElementById('f-branch').value;
+    payload.date = document.getElementById('f-date').value;
+    payload.staff = document.getElementById('f-staff').value;
+    payload.inspector = document.getElementById('f-inspector').value;
 
-    const btn = document.getElementById('save-btn');
-    btn.disabled = true;
-    btn.innerText = "⏳ กำลังส่งข้อมูลไปยัง Google Sheet...";
+    const overlay = document.getElementById('loading-overlay');
+    const spin = document.getElementById('loader-spin');
+    const success = document.getElementById('success-box');
+    const label = document.getElementById('status-label');
+
+    overlay.style.display = 'flex';
+    spin.style.display = 'block';
+    success.style.display = 'none';
+    label.innerText = "กำลังบันทึกข้อมูลลง Google Sheet...";
 
     try {
-      // ส่งข้อมูลไปยัง Google Apps Script
-      await fetch(GOOGLE_SCRIPT_URL, { 
-        method: 'POST', 
-        mode: 'no-cors', 
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(finalData) 
-      });
-      alert("🚀 บันทึกข้อมูลสำเร็จ!");
-      location.reload();
+      await fetch(APP_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(payload) });
+
+      // เปลี่ยนโหมดเป็น Success
+      spin.style.display = 'none';
+      success.style.display = 'flex'; // แสดงเครื่องหมายเช็คถูก
+      label.innerText = "บันทึกข้อมูลเรียบร้อยแล้ว!";
+
+      setTimeout(() => { location.reload(); }, 2000);
     } catch (e) {
-      alert("❌ เกิดข้อผิดพลาดในการเชื่อมต่อ");
-      btn.disabled = false;
-      btn.innerText = "💾 บันทึกข้อมูลเข้า Google Sheet";
+      overlay.style.display = 'none';
+      alert("เกิดข้อผิดพลาด");
     }
   });
 </script>
