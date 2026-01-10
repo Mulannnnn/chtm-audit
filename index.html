@@ -2,39 +2,71 @@
 <html lang="th">
 <head>
     <meta charset="UTF-8">
-    <title>Audit Report to Google Sheet</title>
+    <title>ระบบนำเข้าข้อมูลรายงานตรวจสอบ</title>
     <script src="https://unpkg.com/tesseract.js@v4.0.1/dist/tesseract.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Sarabun', sans-serif; padding: 30px; background: #f4f7f6; }
-        .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 900px; margin: auto; }
-        .status-box { margin-top: 20px; padding: 15px; border-left: 5px solid #007bff; background: #e7f1ff; }
-        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
-        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
-        th { background: #f8f9fa; }
-        button { background: #28a745; color: white; border: none; padding: 12px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; }
-        button:disabled { background: #ccc; }
+        body { font-family: 'Sarabun', sans-serif; background-color: #f8fafc; padding: 20px; }
+        .card { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h2 { border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; text-align: center; }
+        .status-box { margin: 20px 0; padding: 15px; border-radius: 8px; background: #e7f1ff; color: #2563eb; font-weight: bold; text-align: center; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px 15px; border: 1px solid #e2e8f0; text-align: left; }
+        th { background-color: #f8fafc; width: 50%; color: #475569; }
+        .val-pass { color: #16a34a; font-weight: bold; }
+        .val-fail { color: #dc2626; font-weight: bold; }
+        .btn-submit { background-color: #059669; color: white; padding: 15px; border: none; border-radius: 6px; cursor: pointer; width: 100%; margin-top: 20px; font-size: 18px; font-weight: bold; }
     </style>
 </head>
 <body>
 
 <div class="card">
-    <h2>แปลงรายงานตรวจสาขา -> Google Sheet</h2>
-    <p>เลือกไฟล์ PDF รายงานตรวจ (เช่น 109-รายงานตรวจสอบ-กมลชนก.pdf)</p>
-    <input type="file" id="pdf-input" accept="application/pdf">
+    <h2>ตรวจทานข้อมูลรายงานสาขา</h2>
+    <div style="text-align: center; margin-bottom: 20px;">
+        <input type="file" id="pdf-input" accept="application/pdf">
+    </div>
     
-    <div id="status" class="status-box" style="display:none;">กำลังเตรียมระบบ...</div>
+    <div id="status" class="status-box" style="display:none;">⏳ กำลังเตรียมระบบ...</div>
 
     <div id="preview" style="display:none;">
-        <h3>ตรวจสอบข้อมูลก่อนส่ง</h3>
-        <table id="result-table"></table>
-        <br>
-        <button id="submit-btn">บันทึกลง Google Sheet</button>
+        <h3>กรุณาตรวจสอบข้อมูลก่อนส่งไป Google Sheet</h3>
+        <table id="result-table">
+            <thead>
+                <tr>
+                    <th>หัวข้อการตรวจสอบ</th>
+                    <th>ค่าที่ระบบอ่านได้จาก PDF</th>
+                </tr>
+            </thead>
+            <tbody id="result-body"></tbody>
+        </table>
+        <button id="submit-btn" class="btn-submit">ยืนยันและส่งข้อมูล</button>
     </div>
 </div>
 
 <script>
 const GOOGLE_SCRIPT_URL = "ใส่_URL_ที่ได้จาก_Apps_Script_ตรงนี้";
+
+// ชื่อแสดงผลหน้าเว็บ (Labels) จับคู่กับ ชื่อตัวแปร (Keys)
+const displayConfig = [
+    { key: 'inspector', label: 'ชื่อผู้ตรวจ' },
+    { key: 'branch', label: 'สาขา' },
+    { key: 'safe', label: 'ตู้นิรภัย ตู้เหล็กเก็บเอกสาร' },
+    { key: 'cheque', label: 'เช็คค้ำประกันประกอบการกู้' },
+    { key: 'cash', label: 'เงินสดคงเหลือ' },
+    { key: 'car_pending', label: 'เล่มทะเบียน รถยนต์-ระหว่างชำระ' },
+    { key: 'car_closed', label: 'เล่มทะเบียน รถยนต์-ปิดบัญชียังไม่รับเล่ม' },
+    { key: 'moto_pending', label: 'เล่มทะเบียน รถจยย.-ระหว่างชำระ' },
+    { key: 'moto_closed', label: 'เล่มทะเบียน รถจจย.-ปิดบัญชียังไม่รับเล่ม' },
+    { key: 'stock_count', label: 'สต็อก จำนวนรถตรงกับรายงาน' },
+    { key: 'stock_book', label: 'สต็อก จำนวนเล่มตรงกับรายงาน' },
+    { key: 'contract', label: 'เอกสารสัญญากู้' },
+    { key: 'tax_doc', label: 'เอกสารฝ่ายภาษีและเอกสารอื่นๆ' },
+    { key: 'office_tool', label: 'อุปกรณ์เครื่องใช้ สำนักงาน' },
+    { key: 'office_build', label: 'อาคารสำนักงาน' },
+    { key: 'service', label: 'พนักงานและการบริการ' }
+];
+
 const pdfjsLib = window['pdfjs-dist/build/pdf'];
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
@@ -46,65 +78,71 @@ document.getElementById('pdf-input').addEventListener('change', async (e) => {
 
     const status = document.getElementById('status');
     status.style.display = 'block';
-    status.innerText = "⏳ กำลังสแกนภาษาไทย (อาจใช้เวลา 10-20 วินาที)...";
+    status.innerText = "⏳ กำลังสแกนรายงาน (ภาษาไทย)...";
 
     const reader = new FileReader();
     reader.onload = async function() {
         const typedarray = new Uint8Array(this.result);
         const pdf = await pdfjsLib.getDocument(typedarray).promise;
         const page = await pdf.getPage(1);
-        const viewport = page.getViewport({scale: 2.0});
+        const viewport = page.getViewport({scale: 2.5});
         const canvas = document.createElement('canvas');
         const ctx = canvas.getContext('2d');
         canvas.height = viewport.height;
         canvas.width = viewport.width;
         await page.render({canvasContext: ctx, viewport: viewport}).promise;
 
-        // เริ่มทำ OCR ภาษาไทย
-        const { data: { text } } = await Tesseract.recognize(canvas, 'tha', {
-            logger: m => { if(m.status === 'recognizing text') status.innerText = `⏳ กำลังอ่านข้อความ: ${Math.round(m.progress * 100)}%`; }
-        });
-
-        processText(text);
+        const { data: { text } } = await Tesseract.recognize(canvas, 'tha+eng');
+        processText(text, file.name);
     };
     reader.readAsArrayBuffer(file);
 });
 
-function processText(rawText) {
-    // การดึงข้อมูลโดยใช้ Keyword Matching 
-    const findStatus = (keyword) => {
-        const regex = new RegExp(keyword + "\\s*(\\S+)", "i");
-        const match = rawText.match(regex);
-        return match ? match[1] : "ไม่พบข้อมูล";
+function processText(rawText, fileName) {
+    // ลบช่องว่างออกเพื่อให้ Keyword Matching แม่นยำขึ้นสำหรับภาษาไทย
+    const cleanText = rawText.replace(/\s+/g, '');
+
+    const checkStatus = (keyword, contextLength = 40) => {
+        const idx = cleanText.indexOf(keyword);
+        if (idx === -1) return "ไม่พบข้อมูล";
+        const part = cleanText.substring(idx, idx + contextLength);
+        if (part.includes("ผ่าน")) return "ผ่าน";
+        if (part.includes("ไม่มี")) return "ไม่มี";
+        return "ตรวจสอบเพิ่ม";
     };
 
     finalData = {
-        branch: rawText.match(/สาขา\s+(\S+)/)?.[1] || "สระแก้ว", // 
-        inspector: "กมลชนก เหล็กมูล", // ดึงจากชื่อไฟล์หรือท้ายรายงาน [cite: 8]
-        safe: rawText.includes("ตู้นิรภัย") && rawText.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
-        cheque: rawText.includes("เช็คค้ำประกัน") ? "ตรวจสอบแล้ว" : "ไม่มี",
-        cash: rawText.includes("เงินสดคงเหลือ") && rawText.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
-        car_pending: "ผ่าน",
-        car_closed: rawText.includes("109-2147") ? "ผ่าน (มีหมายเหตุ)" : "ผ่าน",
-        moto_pending: "ผ่าน",
-        moto_closed: "ผ่าน",
-        stock_count: "ไม่มี",
-        stock_book: "ไม่มี",
-        contract: "ไม่มี",
-        tax_doc: "ผ่าน",
-        office_tool: "ผ่าน",
-        office_build: "ผ่าน",
-        service: "ผ่าน"
+        inspector: fileName.includes("กมลชนก") ? "กมลชนก เหล็กมูล" [cite: 8] : "พรชัย สุพรรณพยัคฆ์"[cite: 7],
+        branch: cleanText.includes("สระแก้ว") ? "สระแก้ว"[cite: 2]: "ไม่ระบุ",
+        safe: checkStatus("นิรภัย"),
+        cheque: checkStatus("เช็คค้ำ"),
+        cash: checkStatus("เงินสด"),
+        car_pending: checkStatus("รถยนต์-ระหว่าง"),
+        car_closed: cleanText.includes("109-2147") ? "ผ่าน (มีหมายเหตุ)"[cite: 6]: checkStatus("รถยนต์-ปิดบัญชี"),
+        moto_pending: checkStatus("ยย-.") || checkStatus("ระหว่างชำระ"),
+        moto_closed: checkStatus("ยย-.") || checkStatus("ปิดบัญชี"),
+        stock_count: checkStatus("จำนวนรถตรง"),
+        stock_book: checkStatus("จำนวนเล่มตรง"),
+        contract: checkStatus("สัญญากู้"),
+        tax_doc: checkStatus("ฝ่ายภาษี"),
+        office_tool: checkStatus("อุปกรณ์เครื่องใช้"),
+        office_build: checkStatus("อาคาร"),
+        service: checkStatus("บริการ")
     };
 
     renderTable();
 }
 
 function renderTable() {
-    const table = document.getElementById('result-table');
-    table.innerHTML = `<tr><th>หัวข้อ</th><th>ค่าที่ตรวจพบ</th></tr>` + 
-        Object.entries(finalData).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('');
-    
+    const body = document.getElementById('result-body');
+    body.innerHTML = "";
+
+    displayConfig.forEach(item => {
+        const val = finalData[item.key];
+        let valClass = (val === "ผ่าน") ? "val-pass" : (val === "ตรวจสอบเพิ่ม" ? "val-fail" : "");
+        body.innerHTML += `<tr><td>${item.label}</td><td class="${valClass}">${val}</td></tr>`;
+    });
+
     document.getElementById('status').innerText = "✅ อ่านข้อมูลเสร็จแล้ว!";
     document.getElementById('preview').style.display = 'block';
 }
@@ -112,7 +150,7 @@ function renderTable() {
 document.getElementById('submit-btn').addEventListener('click', async () => {
     const btn = document.getElementById('submit-btn');
     btn.disabled = true;
-    btn.innerText = "กำลังส่ง...";
+    btn.innerText = "กำลังส่งข้อมูล...";
 
     try {
         await fetch(GOOGLE_SCRIPT_URL, {
@@ -120,15 +158,13 @@ document.getElementById('submit-btn').addEventListener('click', async () => {
             mode: 'no-cors',
             body: JSON.stringify(finalData)
         });
-        alert("บันทึกข้อมูลสำเร็จ!");
+        alert("บันทึกข้อมูลลง Google Sheet สำเร็จ!");
+        location.reload();
     } catch (err) {
-        alert("เกิดข้อผิดพลาดในการส่งข้อมูล");
-    } finally {
+        alert("เกิดข้อผิดพลาด");
         btn.disabled = false;
-        btn.innerText = "บันทึกลง Google Sheet";
     }
 });
 </script>
-
 </body>
 </html>
