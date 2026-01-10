@@ -2,48 +2,91 @@
 <html lang="th">
 <head>
     <meta charset="UTF-8">
-    <title>PDF to Text Converter</title>
+    <title>PDF Report Extractor</title>
+    <script src="https://unpkg.com/tesseract.js@v2.1.0/dist/tesseract.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <style>
-        body { font-family: 'Sarabun', sans-serif; padding: 20px; line-height: 1.6; }
-        #output { white-space: pre-wrap; background: #f4f4f4; padding: 15px; border: 1px solid #ddd; margin-top: 20px; }
-        .header { color: #2c3e50; }
+        body { font-family: 'Sarabun', sans-serif; margin: 40px; background: #f0f2f5; }
+        .container { max-width: 800px; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .result-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .result-table th, .result-table td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        .btn-send { background: #28a745; color: white; padding: 10px 20px; border: none; cursor: pointer; margin-top: 10px; }
     </style>
 </head>
 <body>
-    <h2 class="header">แปลงรายงาน PDF เป็นข้อความ</h2>
-    <input type="file" id="pdf-upload" accept=".pdf" />
-    <div id="status"></div>
-    <div id="output">ข้อความที่อ่านได้จะแสดงตรงนี้...</div>
+    <div class="container">
+        <h2>ระบบดึงข้อมูลรายงานตรวจสอบ (PDF to Sheet)</h2>
+        <input type="file" id="pdf-file" accept="application/pdf">
+        <p id="status"></p>
+        <div id="output-area"></div>
+        <button id="send-btn" class="btn-send" style="display:none;">ส่งข้อมูลไป Google Sheet</button>
+    </div>
 
     <script>
         const pdfjsLib = window['pdfjs-dist/build/pdf'];
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-        document.getElementById('pdf-upload').addEventListener('change', async (e) => {
+        let extractedData = {};
+
+        document.getElementById('pdf-file').addEventListener('change', async (e) => {
             const file = e.target.files[0];
-            if (!file) return;
+            const status = document.getElementById('status');
+            status.innerText = "กำลังอ่านไฟล์ PDF และประมวลผล OCR (ภาษาไทย)...";
 
             const reader = new FileReader();
-            document.getElementById('status').innerText = "กำลังประมวลผล...";
-
             reader.onload = async function() {
                 const typedarray = new Uint8Array(this.result);
                 const pdf = await pdfjsLib.getDocument(typedarray).promise;
-                let fullText = "";
+                const page = await pdf.getPage(1); // อ่านหน้าแรก
+                const viewport = page.getViewport({scale: 2.0});
+                const canvas = document.createElement('canvas');
+                const context = canvas.getContext('2d');
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
 
-                // วนลูปอ่านทุกหน้า (ในตัวอย่างของคุณมี 1 หน้า [cite: 1])
-                for (let i = 1; i <= pdf.numPages; i++) {
-                    const page = await pdf.getPage(i);
-                    const textContent = await page.getTextContent();
-                    const pageText = textContent.items.map(item => item.str).join(" ");
-                    fullText += `--- หน้าที่ ${i} ---\n` + pageText + "\n\n";
-                }
+                await page.render({canvasContext: context, viewport: viewport}).promise;
+                
+                // ใช้ Tesseract.js อ่านภาษาไทยจาก Canvas
+                const { data: { text } } = await Tesseract.recognize(canvas, 'tha', {
+                    logger: m => console.log(m)
+                });
 
-                document.getElementById('output').innerText = fullText;
-                document.getElementById('status').innerText = "เสร็จเรียบร้อย!";
+                parseData(text);
             };
             reader.readAsArrayBuffer(file);
+        });
+
+        function parseData(text) {
+            // ฟังก์ชันจับคู่คำสำคัญจากข้อความที่อ่านได้ (Regex)
+            extractedData = {
+                branch: text.match(/สาขา\s+(\S+)/)?.[1] || "ไม่พบข้อมูล",
+                date: text.match(/วันที่เข้าตรวจ\s+([\d\s\S]+?)\s+หัวข้อ/)?.[1] || "ไม่พบข้อมูล",
+                safe: text.includes("ตู้นิรภัย") && text.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
+                cash: text.includes("เงินสดคงเหลือ") && text.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
+                // เพิ่มหัวข้ออื่นๆ ตามเงื่อนไขของคุณที่นี่
+            };
+
+            displayResults(extractedData);
+        }
+
+        function displayResults(data) {
+            let html = `<table class="result-table"><tr><th>หัวข้อ</th><th>ข้อมูลที่พบ</th></tr>`;
+            for (let key in data) {
+                html += `<tr><td>${key}</td><td>${data[key]}</td></tr>`;
+            }
+            html += `</table>`;
+            document.getElementById('output-area').innerHTML = html;
+            document.getElementById('send-btn').style.display = 'block';
+            document.getElementById('status').innerText = "ดึงข้อมูลสำเร็จ!";
+        }
+
+        document.getElementById('send-btn').addEventListener('click', () => {
+            // ยิงข้อมูลไปยัง Google Apps Script URL
+            const webAppUrl = "YOUR_GOOGLE_SCRIPT_URL_HERE";
+            fetch(webAppUrl, {
+                method: 'POST',
+                body: JSON.stringify(extractedData)
+            }).then(() => alert("ส่งข้อมูลเรียบร้อย!"));
         });
     </script>
 </body>
