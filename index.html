@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-  <meta charset="UTF-8" />
+  <meta charset="UTF-8">
   <title>Audit Report to Google Sheet</title>
   <script src="https://unpkg.com/tesseract.js@v4.0.1/dist/tesseract.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -10,11 +10,10 @@
     .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 900px; margin: auto; }
     .status-box { margin-top: 20px; padding: 15px; border-left: 5px solid #007bff; background: #e7f1ff; }
     table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
-    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; vertical-align: top; }
+    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
     th { background: #f8f9fa; }
     button { background: #28a745; color: white; border: none; padding: 12px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; }
     button:disabled { background: #ccc; }
-    .muted { color:#6c757d; font-size: 12px; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -30,7 +29,7 @@
     <h3>ตรวจสอบข้อมูลก่อนส่ง</h3>
     <table id="result-table"></table>
     <br>
-    <button id="submit-btn">บันทึกลง Google Sheet</button>
+    <button id="submit-btn" disabled>บันทึกลง Google Sheet</button>
   </div>
 </div>
 
@@ -41,75 +40,126 @@
   pdfjsLib.GlobalWorkerOptions.workerSrc =
     'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-  /**
-   * Mapping ใหม่ (เพิ่มผู้ถูกตรวจ auditee เป็นคอลัมน์ D)
-   * A timestamp
-   * B email
-   * C inspector
-   * D auditee  <-- ใหม่
-   * E branch   (เดิม D)
-   * ...
-   * R office_build (เดิม Q)
-   */
+  // ====== นิยามหัวข้อที่จะแสดงบนหน้าเว็บ (UI) ======
+  // หมายเหตุ: เพิ่ม auditee (ผู้ถูกตรวจ) ถัดจาก inspector ตามที่คุณสั่ง
   const FIELD_DEFS = [
-    { col: "A", label: "ประทับเวลา", key: "timestamp" },
-    { col: "B", label: "อีเมล", key: "email" },
-    { col: "C", label: "ชื่อผู้ตรวจ", key: "inspector" },
-    { col: "D", label: "หัวหน้าสำนักงาน (ผู้ถูกตรวจ)", key: "auditee" }, // ✅ เพิ่มใหม่
-    { col: "E", label: "สาขา", key: "branch" },
-    { col: "F", label: "ตู้นิรภัย ตู้เหล็กเก็บเอกสาร", key: "safe" },
-    { col: "G", label: "เช็คค้ำประกันประกอบการกู้", key: "cheque" },
-    { col: "H", label: "เงินสดคงเหลือ", key: "cash" },
-    { col: "I", label: "เล่มรถยนต์-ระหว่างชำระ", key: "car_pending" },
-    { col: "J", label: "เล่มรถยนต์-ปิดบัญชียังไม่รับเล่ม", key: "car_closed" },
-    { col: "K", label: "เล่มจยย.-ระหว่างชำระ", key: "moto_pending" },
-    { col: "L", label: "เล่มจยย.-ปิดบัญชียังไม่รับเล่ม", key: "moto_closed" },
-    { col: "M", label: "สต็อก จำนวนรถตรงกับรายงาน", key: "stock_count" },
-    { col: "N", label: "สต็อก จำนวนเล่มตรงกับรายงาน", key: "stock_book" },
-    { col: "O", label: "เอกสารสัญญากู้", key: "contract" },
-    { col: "P", label: "เอกสารฝ่ายภาษีและเอกสารอื่นๆ", key: "tax_doc" },
-    { col: "Q", label: "อุปกรณ์เครื่องใช้ สำนักงาน", key: "office_tool" },
-    { col: "R", label: "อาคารสำนักงาน", key: "office_build" },
+    { label: "ประทับเวลา", key: "timestamp" },
+    { label: "อีเมล", key: "email" },
+    { label: "ชื่อผู้ตรวจ", key: "inspector" },
+    { label: "หัวหน้าสำนักงาน (ผู้ถูกตรวจ)", key: "auditee" }, // ✅ เพิ่มใหม่
+    { label: "สาขา", key: "branch" },
+    { label: "ตู้นิรภัย ตู้เหล็กเก็บเอกสาร", key: "safe" },
+    { label: "เช็คค้ำประกันประกอบการกู้", key: "cheque" },
+    { label: "เงินสดคงเหลือ", key: "cash" },
+    { label: "เล่มรถยนต์-ระหว่างชำระ", key: "car_pending" },
+    { label: "เล่มรถยนต์-ปิดบัญชียังไม่รับเล่ม", key: "car_closed" },
+    { label: "เล่มจยย.-ระหว่างชำระ", key: "moto_pending" },
+    { label: "เล่มจยย.-ปิดบัญชียังไม่รับเล่ม", key: "moto_closed" },
+    { label: "สต็อก จำนวนรถตรงกับรายงาน", key: "stock_count" },
+    { label: "สต็อก จำนวนเล่มตรงกับรายงาน", key: "stock_book" },
+    { label: "เอกสารสัญญากู้", key: "contract" },
+    { label: "เอกสารฝ่ายภาษีและเอกสารอื่นๆ", key: "tax_doc" },
+    { label: "อุปกรณ์เครื่องใช้ สำนักงาน", key: "office_tool" },
+    { label: "อาคารสำนักงาน", key: "office_build" }
   ];
 
   let finalData = {};
 
-  document.getElementById('pdf-input').addEventListener('change', async (e) => {
+  const el = (id) => document.getElementById(id);
+
+  function showStatus(msg) {
+    el('status').style.display = 'block';
+    el('status').innerText = msg;
+  }
+
+  function resetUIForNewFile() {
+    el('preview').style.display = 'none';
+    el('result-table').innerHTML = "";
+    el('submit-btn').disabled = true;
+    el('submit-btn').innerText = "บันทึกลง Google Sheet";
+  }
+
+  // ให้ UI ขึ้นก่อนเริ่มงานหนัก (กันอาการเหมือน “ค้าง”)
+  function nextFrame() {
+    return new Promise(r => requestAnimationFrame(() => r()));
+  }
+
+  el('pdf-input').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
-    const status = document.getElementById('status');
-    status.style.display = 'block';
-    status.innerText = "⏳ กำลังสแกนภาษาไทย (อาจใช้เวลา 10-20 วินาที)...";
+    resetUIForNewFile();
+    showStatus("⏳ กำลังเตรียมไฟล์...");
+    await nextFrame(); // ✅ ให้ status แสดง “ทันที” ก่อน
 
-    const reader = new FileReader();
-    reader.onload = async function() {
-      const typedarray = new Uint8Array(this.result);
-      const pdf = await pdfjsLib.getDocument(typedarray).promise;
-      const page = await pdf.getPage(1);
-      const viewport = page.getViewport({ scale: 2.0 });
-
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      canvas.height = viewport.height;
-      canvas.width = viewport.width;
-
-      await page.render({ canvasContext: ctx, viewport }).promise;
-
-      const { data: { text } } = await Tesseract.recognize(canvas, 'tha', {
-        logger: m => {
-          if (m.status === 'recognizing text') {
-            status.innerText = `⏳ กำลังอ่านข้อความ: ${Math.round(m.progress * 100)}%`;
-          }
-        }
-      });
-
-      processText(text);
-    };
-    reader.readAsArrayBuffer(file);
+    try {
+      await handlePDF(file);
+    } catch (err) {
+      console.error(err);
+      showStatus("❌ เกิดข้อผิดพลาดในการอ่านไฟล์ PDF");
+    } finally {
+      // สำคัญ: ถ้าเลือกไฟล์เดิมซ้ำ ให้ change ยิงได้อีก
+      e.target.value = "";
+    }
   });
 
-  // --------- Helpers: ดึงชื่อจากส่วนลายเซ็น (ซ้าย/ขวา) ---------
+  async function handlePDF(file) {
+    const typedarray = new Uint8Array(await file.arrayBuffer());
+
+    showStatus("⏳ กำลังอ่านตัวอักษรจาก PDF...");
+    await nextFrame();
+
+    const pdf = await pdfjsLib.getDocument(typedarray).promise;
+    const page = await pdf.getPage(1);
+
+    // 1) ลองดึง “ข้อความจริง” จาก PDF ก่อน (เร็วมาก)
+    const extractedText = await extractTextFromPDFPage(page);
+
+    if (extractedText && extractedText.trim().length >= 30) {
+      // มีตัวหนังสือจริง → ใช้ทันที ไม่ต้อง OCR
+      processText(extractedText);
+      return;
+    }
+
+    // 2) ถ้าไม่มีข้อความจริง → ค่อยทำ OCR (ช้าตามธรรมชาติ)
+    showStatus("⏳ ไม่พบตัวหนังสือใน PDF → เริ่ม OCR ภาษาไทย (อาจใช้เวลา 10-20 วินาที)...");
+    await nextFrame();
+
+    const ocrText = await ocrThaiFromPage(page);
+    processText(ocrText);
+  }
+
+  async function extractTextFromPDFPage(page) {
+    try {
+      const tc = await page.getTextContent();
+      const text = tc.items.map(i => i.str).join("\n");
+      return text;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  async function ocrThaiFromPage(page) {
+    const viewport = page.getViewport({ scale: 2.0 });
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+
+    canvas.height = viewport.height;
+    canvas.width = viewport.width;
+    await page.render({ canvasContext: ctx, viewport }).promise;
+
+    const { data: { text } } = await Tesseract.recognize(canvas, 'tha', {
+      logger: m => {
+        if (m.status === 'recognizing text') {
+          showStatus(`⏳ กำลังอ่านข้อความ: ${Math.round(m.progress * 100)}%`);
+        }
+      }
+    });
+
+    return text || "";
+  }
+
+  // ====== ดึงชื่อจาก “ส่วนลายเซ็น” (แนว robust แบบใช้บรรทัด) ======
   function normalizeLines(text) {
     return text
       .split(/\r?\n/)
@@ -125,15 +175,110 @@
       const cand = lines[i].trim();
       if (!cand) continue;
 
-      // กันเคสที่เป็นคำอธิบาย/ตำแหน่ง
+      // กันบรรทัดประเภท "ลงชื่อ" หรือ "ผู้ตรวจ..."
       if (/^(ลงชื่อ|ชื่อ|ผู้|ตำแหน่ง)/.test(cand)) continue;
       if (cand.includes("ผู้") || cand.includes("ตำแหน่ง")) continue;
 
-      // ต้องมีอักษรไทย และยาวพอสมควร
+      // ต้องมีอักษรไทย และยาวพอ
       if (/[ก-๙]/.test(cand) && cand.length >= 4) return cand;
     }
     return "";
   }
 
   function extractSignatures(rawText) {
-    const lines = normalizeLin
+    const lines = normalizeLines(rawText);
+
+    // ขวา: ผู้ตรวจ
+    const inspector =
+      pickNameBefore(lines, "ผู้ตรวจสอบ/ตรวจนับ") ||
+      pickNameBefore(lines, "ผู้ตรวจสอบ") ||
+      pickNameBefore(lines, "ผู้ตรวจ") ||
+      "";
+
+    // ซ้าย: ผู้ถูกตรวจ / หัวหน้าสำนักงาน
+    const auditee =
+      pickNameBefore(lines, "ผู้รับผิดชอบดูแล สาขา") ||
+      pickNameBefore(lines, "ผู้รับผิดชอบดูแลสาขา") ||
+      pickNameBefore(lines, "ผู้รับผิดชอบดูแล") ||
+      pickNameBefore(lines, "หัวหน้าสำนักงาน") ||
+      "";
+
+    return { inspector, auditee };
+  }
+
+  function processText(rawText) {
+    const now = new Date();
+    const timestampTH = now.toLocaleString('th-TH', { hour12: false });
+
+    const sig = extractSignatures(rawText);
+
+    // ====== ตรงนี้คือ logic เดิมของคุณ (ปรับได้ภายหลัง) ======
+    finalData = {
+      timestamp: timestampTH,
+      email: "",
+
+      inspector: sig.inspector || "ไม่พบข้อมูล",
+      auditee: sig.auditee || "ไม่พบข้อมูล",
+
+      branch: rawText.match(/สาขา\s+(\S+)/)?.[1] || "ไม่พบข้อมูล",
+
+      safe: rawText.includes("ตู้นิรภัย") && rawText.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
+      cheque: rawText.includes("เช็คค้ำประกัน") ? "ตรวจสอบแล้ว" : "ไม่มี",
+      cash: rawText.includes("เงินสดคงเหลือ") && rawText.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
+
+      car_pending: "ผ่าน",
+      car_closed: rawText.includes("109-2147") ? "ผ่าน (มีหมายเหตุ)" : "ผ่าน",
+      moto_pending: "ผ่าน",
+      moto_closed: "ผ่าน",
+
+      stock_count: "ไม่มี",
+      stock_book: "ไม่มี",
+      contract: "ไม่มี",
+
+      tax_doc: "ผ่าน",
+      office_tool: "ผ่าน",
+      office_build: "ผ่าน"
+    };
+
+    renderTable();
+  }
+
+  function renderTable() {
+    const table = el('result-table');
+
+    table.innerHTML =
+      `<tr><th>หัวข้อ</th><th>ค่าที่ตรวจพบ</th></tr>` +
+      FIELD_DEFS.map(f => {
+        const v = (finalData && (f.key in finalData)) ? finalData[f.key] : "";
+        const showVal = (v === null || v === undefined || String(v).trim() === "") ? "—" : String(v);
+        return `<tr><td>${f.label}</td><td>${showVal}</td></tr>`;
+      }).join("");
+
+    showStatus("✅ อ่านข้อมูลเสร็จแล้ว!");
+    el('preview').style.display = 'block';
+    el('submit-btn').disabled = false;
+  }
+
+  el('submit-btn').addEventListener('click', async () => {
+    const btn = el('submit-btn');
+    btn.disabled = true;
+    btn.innerText = "กำลังส่ง...";
+
+    try {
+      await fetch(GOOGLE_SCRIPT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        body: JSON.stringify(finalData)
+      });
+      alert("บันทึกข้อมูลสำเร็จ!");
+    } catch (err) {
+      alert("เกิดข้อผิดพลาดในการส่งข้อมูล");
+    } finally {
+      btn.disabled = false;
+      btn.innerText = "บันทึกลง Google Sheet";
+    }
+  });
+</script>
+
+</body>
+</html>
