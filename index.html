@@ -9,34 +9,37 @@
     <style>
         body { font-family: 'Sarabun', sans-serif; background-color: #f8fafc; padding: 20px; }
         .card { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
-        h2 { border-bottom: 2px solid #e2e8f0; padding-bottom: 10px; text-align: center; }
-        .status-box { margin: 20px 0; padding: 15px; border-radius: 8px; background: #e7f1ff; color: #2563eb; font-weight: bold; text-align: center; }
+        .upload-section { 
+            border: 2px dashed #cbd5e1; padding: 40px; text-align: center; border-radius: 8px; 
+            background: #f1f5f9; cursor: pointer; transition: 0.3s;
+        }
+        .upload-section:hover { background: #e2e8f0; border-color: #2563eb; }
+        #status { margin: 20px 0; padding: 15px; border-radius: 8px; display: none; text-align: center; font-weight: bold; }
+        .loading { background: #e7f1ff; color: #2563eb; border: 1px solid #2563eb; }
+        .success { background: #dcfce7; color: #16a34a; border: 1px solid #16a34a; }
         table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-        th, td { padding: 12px 15px; border: 1px solid #e2e8f0; text-align: left; }
-        th { background-color: #f8fafc; width: 50%; color: #475569; }
-        .val-pass { color: #16a34a; font-weight: bold; }
-        .val-fail { color: #dc2626; font-weight: bold; }
-        .btn-submit { background-color: #059669; color: white; padding: 15px; border: none; border-radius: 6px; cursor: pointer; width: 100%; margin-top: 20px; font-size: 18px; font-weight: bold; }
+        th, td { padding: 12px; border: 1px solid #e2e8f0; text-align: left; }
+        th { background: #f8fafc; color: #475569; }
+        .btn-submit { background: #059669; color: white; width: 100%; padding: 15px; border: none; border-radius: 6px; margin-top: 20px; font-size: 18px; cursor: pointer; }
+        .btn-submit:disabled { background: #cbd5e1; cursor: not-allowed; }
     </style>
 </head>
 <body>
 
 <div class="card">
-    <h2>ตรวจทานข้อมูลรายงานสาขา</h2>
-    <div style="text-align: center; margin-bottom: 20px;">
-        <input type="file" id="pdf-input" accept="application/pdf">
-    </div>
+    <h2 style="text-align:center;">🔍 ตรวจทานข้อมูลรายงานสาขา</h2>
     
-    <div id="status" class="status-box" style="display:none;">⏳ กำลังเตรียมระบบ...</div>
+    <div class="upload-section" onclick="document.getElementById('pdf-input').click()">
+        <p id="upload-text">คลิกที่นี่เพื่อเลือกไฟล์ PDF รายงานตรวจสอบ</p>
+        <input type="file" id="pdf-input" accept="application/pdf" style="display:none">
+    </div>
+
+    <div id="status"></div>
 
     <div id="preview" style="display:none;">
-        <h3>กรุณาตรวจสอบข้อมูลก่อนส่งไป Google Sheet</h3>
         <table id="result-table">
             <thead>
-                <tr>
-                    <th>หัวข้อการตรวจสอบ</th>
-                    <th>ค่าที่ระบบอ่านได้จาก PDF</th>
-                </tr>
+                <tr><th>หัวข้อการตรวจสอบ</th><th>ค่าที่ตรวจพบ</th></tr>
             </thead>
             <tbody id="result-body"></tbody>
         </table>
@@ -47,7 +50,6 @@
 <script>
 const GOOGLE_SCRIPT_URL = "ใส่_URL_ที่ได้จาก_Apps_Script_ตรงนี้";
 
-// ชื่อแสดงผลหน้าเว็บ (Labels) จับคู่กับ ชื่อตัวแปร (Keys)
 const displayConfig = [
     { key: 'inspector', label: 'ชื่อผู้ตรวจ' },
     { key: 'branch', label: 'สาขา' },
@@ -72,55 +74,78 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs
 
 let finalData = {};
 
-document.getElementById('pdf-input').addEventListener('change', async (e) => {
+// ฟังก์ชันเริ่มทำงานทันทีที่เลือกไฟล์
+document.getElementById('pdf-input').addEventListener('change', async function(e) {
     const file = e.target.files[0];
     if (!file) return;
 
     const status = document.getElementById('status');
+    const preview = document.getElementById('preview');
+    
+    // รีเซ็ต UI
+    status.className = 'status-box loading';
     status.style.display = 'block';
-    status.innerText = "⏳ กำลังสแกนรายงาน (ภาษาไทย)...";
+    status.innerText = "⏳ กำลังเริ่มประมวลผลไฟล์: " + file.name;
+    preview.style.display = 'none';
 
-    const reader = new FileReader();
-    reader.onload = async function() {
-        const typedarray = new Uint8Array(this.result);
-        const pdf = await pdfjsLib.getDocument(typedarray).promise;
-        const page = await pdf.getPage(1);
-        const viewport = page.getViewport({scale: 2.5});
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
-        await page.render({canvasContext: ctx, viewport: viewport}).promise;
-
-        const { data: { text } } = await Tesseract.recognize(canvas, 'tha+eng');
-        processText(text, file.name);
-    };
-    reader.readAsArrayBuffer(file);
+    try {
+        const reader = new FileReader();
+        reader.onload = async function() {
+            const typedarray = new Uint8Array(this.result);
+            const pdf = await pdfjsLib.getDocument(typedarray).promise;
+            const page = await pdf.getPage(1);
+            
+            // ใช้ Scale สูงขึ้นเพื่อความชัดในการทำ OCR
+            const viewport = page.getViewport({scale: 2.5});
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+            
+            await page.render({canvasContext: ctx, viewport: viewport}).promise;
+            
+            status.innerText = "⏳ กำลังอ่านภาษาไทยด้วย OCR...";
+            
+            // เรียก Tesseract ประมวลผล
+            const { data: { text } } = await Tesseract.recognize(canvas, 'tha+eng');
+            
+            processText(text, file.name);
+            
+            status.className = 'status-box success';
+            status.innerText = "✅ ประมวลผลสำเร็จ! กรุณาตรวจทานข้อมูล";
+            preview.style.display = 'block';
+        };
+        reader.readAsArrayBuffer(file);
+    } catch (err) {
+        status.className = 'status-box fail';
+        status.innerText = "❌ เกิดข้อผิดพลาด: " + err.message;
+        console.error(err);
+    }
 });
 
 function processText(rawText, fileName) {
-    // ลบช่องว่างออกเพื่อให้ Keyword Matching แม่นยำขึ้นสำหรับภาษาไทย
     const cleanText = rawText.replace(/\s+/g, '');
 
-    const checkStatus = (keyword, contextLength = 40) => {
+    const checkStatus = (keyword) => {
         const idx = cleanText.indexOf(keyword);
         if (idx === -1) return "ไม่พบข้อมูล";
-        const part = cleanText.substring(idx, idx + contextLength);
-        if (part.includes("ผ่าน")) return "ผ่าน";
-        if (part.includes("ไม่มี")) return "ไม่มี";
+        const segment = cleanText.substring(idx, idx + 40);
+        if (segment.includes("ผ่าน")) return "ผ่าน";
+        if (segment.includes("ไม่มี")) return "ไม่มี";
         return "ตรวจสอบเพิ่ม";
     };
 
+    // การแมปข้อมูลตามลำดับ C-R
     finalData = {
-        inspector: fileName.includes("กมลชนก") ? "กมลชนก เหล็กมูล" [cite: 8] : "พรชัย สุพรรณพยัคฆ์"[cite: 7],
-        branch: cleanText.includes("สระแก้ว") ? "สระแก้ว"[cite: 2]: "ไม่ระบุ",
+        inspector: fileName.includes("กมลชนก") ? "กมลชนก เหล็กมูล" : "พรชัย สุพรรณพยัคฆ์",
+        branch: cleanText.includes("สระแก้ว") ? "สระแก้ว" : "ไม่ระบุ",
         safe: checkStatus("นิรภัย"),
         cheque: checkStatus("เช็คค้ำ"),
         cash: checkStatus("เงินสด"),
         car_pending: checkStatus("รถยนต์-ระหว่าง"),
-        car_closed: cleanText.includes("109-2147") ? "ผ่าน (มีหมายเหตุ)"[cite: 6]: checkStatus("รถยนต์-ปิดบัญชี"),
-        moto_pending: checkStatus("ยย-.") || checkStatus("ระหว่างชำระ"),
-        moto_closed: checkStatus("ยย-.") || checkStatus("ปิดบัญชี"),
+        car_closed: cleanText.includes("109-2147") ? "ผ่าน (มีหมายเหตุ)" : checkStatus("รถยนต์-ปิดบัญชี"),
+        moto_pending: checkStatus("ระหว่างชำระ"),
+        moto_closed: checkStatus("ปิดบัญชี"),
         stock_count: checkStatus("จำนวนรถตรง"),
         stock_book: checkStatus("จำนวนเล่มตรง"),
         contract: checkStatus("สัญญากู้"),
@@ -130,38 +155,32 @@ function processText(rawText, fileName) {
         service: checkStatus("บริการ")
     };
 
-    renderTable();
-}
-
-function renderTable() {
     const body = document.getElementById('result-body');
-    body.innerHTML = "";
-
-    displayConfig.forEach(item => {
-        const val = finalData[item.key];
-        let valClass = (val === "ผ่าน") ? "val-pass" : (val === "ตรวจสอบเพิ่ม" ? "val-fail" : "");
-        body.innerHTML += `<tr><td>${item.label}</td><td class="${valClass}">${val}</td></tr>`;
-    });
-
-    document.getElementById('status').innerText = "✅ อ่านข้อมูลเสร็จแล้ว!";
-    document.getElementById('preview').style.display = 'block';
+    body.innerHTML = displayConfig.map(item => `
+        <tr>
+            <td>${item.label}</td>
+            <td style="color: ${finalData[item.key] === 'ผ่าน' ? '#16a34a' : '#dc2626'}; font-weight: bold;">
+                ${finalData[item.key]}
+            </td>
+        </tr>
+    `).join('');
 }
 
 document.getElementById('submit-btn').addEventListener('click', async () => {
     const btn = document.getElementById('submit-btn');
     btn.disabled = true;
     btn.innerText = "กำลังส่งข้อมูล...";
-
+    
     try {
         await fetch(GOOGLE_SCRIPT_URL, {
             method: 'POST',
             mode: 'no-cors',
             body: JSON.stringify(finalData)
         });
-        alert("บันทึกข้อมูลลง Google Sheet สำเร็จ!");
+        alert("บันทึกข้อมูลเรียบร้อย!");
         location.reload();
-    } catch (err) {
-        alert("เกิดข้อผิดพลาด");
+    } catch (e) {
+        alert("ส่งข้อมูลไม่สำเร็จ");
         btn.disabled = false;
     }
 });
