@@ -1,188 +1,139 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-  <meta charset="UTF-8" />
-  <title>Audit Report to Google Sheet</title>
-  <script src="https://unpkg.com/tesseract.js@v4.0.1/dist/tesseract.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <meta charset="UTF-8">
+  <title>Excel Report Extractor - Fixed Cell Mode</title>
+  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
   <style>
-    body { font-family: 'Sarabun', sans-serif; padding: 30px; background: #f4f7f6; }
-    .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 900px; margin: auto; }
-    .status-box { margin-top: 20px; padding: 15px; border-left: 5px solid #007bff; background: #e7f1ff; }
-    table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px; }
-    th, td { border: 1px solid #ddd; padding: 10px; text-align: left; vertical-align: top; }
-    th { background: #f8f9fa; }
-    button { background: #28a745; color: white; border: none; padding: 12px 25px; border-radius: 5px; cursor: pointer; font-size: 16px; }
-    button:disabled { background: #ccc; }
-    .muted { color:#6c757d; }
+    body { font-family: 'Sarabun', sans-serif; padding: 20px; background: #f4f7f6; }
+    .container { max-width: 900px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+    .upload-zone { border: 2px dashed #3498db; padding: 40px; text-align: center; border-radius: 10px; background: #ebf5fb; cursor: pointer; }
+    #status { padding: 15px; margin: 20px 0; border-radius: 5px; text-align: center; font-weight: bold; background: #d4edda; color: #155724; display: none; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
+    th { background: #3498db; color: white; }
+    input[type="text"] { width: 95%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+    .btn-save { background: #27ae60; color: white; border: none; padding: 15px; border-radius: 8px; width: 100%; font-size: 18px; cursor: pointer; margin-top: 20px; }
+    .header-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; background: #f8f9fa; padding: 15px; border-radius: 8px; }
   </style>
 </head>
 <body>
 
-<div class="card">
-  <h2>แปลงรายงานตรวจสาขา -> Google Sheet</h2>
-  <p>เลือกไฟล์ PDF รายงานตรวจ (เช่น 109-รายงานตรวจสอบ-กมลชนก.pdf)</p>
-  <input type="file" id="pdf-input" accept="application/pdf">
+<div class="container">
+  <h2>📊 ระบบดึงข้อมูลรายงานจาก Excel (Fixed Cell)</h2>
+  
+  <div class="upload-zone" onclick="document.getElementById('excel-input').click()">
+    <p>📂 คลิกเพื่อเลือกไฟล์ Excel (Sheet: สรุปผลตรวจ)</p>
+    <input type="file" id="excel-input" accept=".xlsx, .xls" style="display:none">
+  </div>
 
-  <div id="status" class="status-box" style="display:none;">กำลังเตรียมระบบ...</div>
+  <div id="status"></div>
 
-  <div id="preview" style="display:none;">
-    <h3>ตรวจสอบข้อมูลก่อนส่ง</h3>
-    <table id="result-table"></table>
-    <br>
-    <button id="submit-btn">บันทึกลง Google Sheet</button>
+  <div id="preview-area" style="display:none;">
+    <div class="header-info">
+      <div><b>สาขา:</b> <input type="text" id="field-branch"></div>
+      <div><b>วันที่ตรวจ:</b> <input type="text" id="field-date"></div>
+      <div><b>หัวหน้าสาขา (ผู้รับผิดชอบ):</b> <input type="text" id="field-staff"></div>
+      <div><b>ผู้ตรวจ:</b> <input type="text" id="field-inspector"></div>
+    </div>
+
+    <table>
+      <thead>
+        <tr><th>หัวข้อการตรวจ</th><th>รายละเอียด/ผลการตรวจ</th></tr>
+      </thead>
+      <tbody id="table-body"></tbody>
+    </table>
+    <button id="save-btn" class="btn-save">💾 บันทึกลง Google Sheet</button>
   </div>
 </div>
 
 <script>
-  const GOOGLE_SCRIPT_URL = "ใส่_URL_ที่ได้จาก_Apps_Script_ตรงนี้";
+  const GOOGLE_SCRIPT_URL = "ใส่_URL_APPS_SCRIPT_ที่นี่";
 
-  const pdfjsLib = window['pdfjs-dist/build/pdf'];
-  pdfjsLib.GlobalWorkerOptions.workerSrc =
-    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
-  // === Mapping แสดงผลตามที่คุณให้มา (A-Q) ===
-  const FIELD_DEFS = [
-    { col: "A", label: "ประทับเวลา", key: "timestamp" },
-    { col: "B", label: "อีเมล", key: "email" },
-    { col: "C", label: "ชื่อผู้ตรวจ", key: "inspector" },
-    { col: "D", label: "สาขา", key: "branch" },
-    { col: "E", label: "ตู้นิรภัย ตู้เหล็กเก็บเอกสาร", key: "safe" },
-    { col: "F", label: "เช็คค้ำประกันประกอบการกู้", key: "cheque" },
-    { col: "G", label: "เงินสดคงเหลือ", key: "cash" },
-    { col: "H", label: "เล่มรถยนต์-ระหว่างชำระ", key: "car_pending" },
-    { col: "I", label: "เล่มรถยนต์-ปิดบัญชียังไม่รับเล่ม", key: "car_closed" },
-    { col: "J", label: "เล่มจยย.-ระหว่างชำระ", key: "moto_pending" },
-    { col: "K", label: "เล่มจยย.-ปิดบัญชียังไม่รับเล่ม", key: "moto_closed" },
-    { col: "L", label: "สต็อก จำนวนรถตรงกับรายงาน", key: "stock_count" },
-    { col: "M", label: "สต็อก จำนวนเล่มตรงกับรายงาน", key: "stock_book" },
-    { col: "N", label: "เอกสารสัญญากู้", key: "contract" },
-    { col: "O", label: "เอกสารฝ่ายภาษีและเอกสารอื่นๆ", key: "tax_doc" },
-    { col: "P", label: "อุปกรณ์เครื่องใช้ สำนักงาน", key: "office_tool" },
-    { col: "Q", label: "อาคารสำนักงาน", key: "office_build" },
+  // ล็อกตำแหน่งเซลล์ตามที่คุณระบุ
+  const CELL_MAPPING = [
+    { key: "safe", label: "ตู้นิรภัย,ตู้เหล็กเก็บเอกสาร", cells: ["H7", "C8"] },
+    { key: "cheque", label: "เช็คค้ำประกันประกอบการกู้", cells: ["H9", "C10"] },
+    { key: "cash", label: "เงินสดคงเหลือ", cells: ["H14"] },
+    { key: "car_pending", label: "เล่มทะเบียนรถยนต์-ระหว่างชำระ", cells: ["H14"] }, // พิกัดซ้ำตามระบุ
+    { key: "car_closed", label: "รถยนต์-ปิดบัญชียังไม่รับเล่ม", cells: ["H15"] },
+    { key: "moto_pending", label: "จยย.-ระหว่างชำระ", cells: ["H16"] },
+    { key: "stock_count", label: "จำนวนรถตรงกับรายงาน", cells: ["H20"] },
+    { key: "stock_book", label: "จำนวนเล่มตรงกับรายงาน", cells: ["H21"] },
+    { key: "contract", label: "เอกสาร สัญญากู้", cells: ["H23"] },
+    { key: "tax_doc", label: "เอกสารฝ่ายภาษีและเอกสารอื่นๆ", cells: ["H25"] },
+    { key: "office_tool", label: "อุปกรณ์เครื่องใช้สำนักงาน", cells: ["H27"] },
+    { key: "office_build", label: "อาคารสำนักงาน", cells: ["H29"] },
+    { key: "service", label: "พนักงานและการบริการ", cells: ["H31"] }
   ];
 
-  let finalData = {}; // object ที่จะส่งออก (Key ตาม FIELD_DEFS)
+  let finalData = {};
 
-  document.getElementById('pdf-input').addEventListener('change', async (e) => {
+  document.getElementById('excel-input').addEventListener('change', function(e) {
     const file = e.target.files[0];
-    if (!file) return;
-
-    const status = document.getElementById('status');
-    status.style.display = 'block';
-    status.innerText = "⏳ กำลังสแกนภาษาไทย (อาจใช้เวลา 10-20 วินาที)...";
-
     const reader = new FileReader();
-    reader.onload = async function() {
-      const typedarray = new Uint8Array(this.result);
-      const pdf = await pdfjsLib.getDocument(typedarray).promise;
-      const page = await pdf.getPage(1);
-      const viewport = page.getViewport({ scale: 2.0 });
 
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d');
-      canvas.height = viewport.height;
-      canvas.width = viewport.width;
+    reader.onload = function(event) {
+      const data = new Uint8Array(event.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+      
+      // เลือก Sheet ชื่อ "สรุปผลตรวจ"
+      const sheetName = "สรุปผลตรวจ";
+      const worksheet = workbook.Sheets[sheetName];
 
-      await page.render({ canvasContext: ctx, viewport }).promise;
+      if (!worksheet) {
+        alert("❌ ไม่พบ Sheet ชื่อ '" + sheetName + "'");
+        return;
+      }
 
-      const { data: { text } } = await Tesseract.recognize(canvas, 'tha', {
-        logger: m => {
-          if (m.status === 'recognizing text') {
-            status.innerText = `⏳ กำลังอ่านข้อความ: ${Math.round(m.progress * 100)}%`;
-          }
-        }
+      // ฟังก์ชันช่วยดึงค่าจากเซลล์
+      const getVal = (cell) => worksheet[cell] ? worksheet[cell].v : "";
+
+      // ดึงข้อมูลทั่วไป
+      document.getElementById('field-branch').value = getVal('F1');
+      document.getElementById('field-date').value = getVal('F3');
+      document.getElementById('field-staff').value = getVal('E35');
+      document.getElementById('field-inspector').value = getVal('M35');
+
+      // ดึงรายละเอียดตามหัวข้อ
+      const tbody = document.getElementById('table-body');
+      tbody.innerHTML = "";
+      finalData = { timestamp: new Date().toLocaleString('th-TH') };
+
+      CELL_MAPPING.forEach(item => {
+        // รวมข้อมูลหากระบุหลายเซลล์ (เช่น H7 และ C8)
+        const val = item.cells.map(c => getVal(c)).filter(v => v).join(" | ");
+        finalData[item.key] = val;
+
+        tbody.innerHTML += `<tr><td>${item.label}</td><td><input type="text" value="${val}" onchange="finalData['${item.key}']=this.value"></td></tr>`;
       });
 
-      processText(text);
+      document.getElementById('status').style.display = 'block';
+      document.getElementById('status').innerText = "✅ ดึงข้อมูลจาก Excel สำเร็จ!";
+      document.getElementById('preview-area').style.display = 'block';
     };
     reader.readAsArrayBuffer(file);
   });
 
-  function processText(rawText) {
-    // ตัวอย่างดึงข้อมูลเดิมของคุณ (ปรับได้ภายหลัง)
-    const now = new Date();
-    const ts = now.toLocaleString('th-TH', { hour12: false }); // แสดงบนเว็บ
-    const tsISO = now.toISOString(); // ถ้าต้องการให้ Apps Script บันทึกเป็นเวลามาตรฐาน
+  document.getElementById('save-btn').addEventListener('click', async () => {
+    finalData.branch = document.getElementById('field-branch').value;
+    finalData.date = document.getElementById('field-date').value;
+    finalData.staff = document.getElementById('field-staff').value;
+    finalData.inspector = document.getElementById('field-inspector').value;
 
-    finalData = {
-      // A,B เป็นค่าเบื้องต้น (ยังไม่ได้ดึงจาก PDF จริง)
-      timestamp: ts,        // หรือใช้ tsISO ก็ได้ตามรูปแบบชีตของคุณ
-      email: "",            // ถ้ายังไม่มีระบบ login ก็ปล่อยว่างก่อน
-
-      // C-D
-      inspector: "กมลชนก เหล็กมูล",
-      branch: rawText.match(/สาขา\s+(\S+)/)?.[1] || "สระแก้ว",
-
-      // E-Q
-      safe: rawText.includes("ตู้นิรภัย") && rawText.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
-      cheque: rawText.includes("เช็คค้ำประกัน") ? "ตรวจสอบแล้ว" : "ไม่มี",
-      cash: rawText.includes("เงินสดคงเหลือ") && rawText.includes("ผ่าน") ? "ผ่าน" : "ไม่ผ่าน",
-
-      car_pending: "ผ่าน",
-      car_closed: rawText.includes("109-2147") ? "ผ่าน (มีหมายเหตุ)" : "ผ่าน",
-      moto_pending: "ผ่าน",
-      moto_closed: "ผ่าน",
-      stock_count: "ไม่มี",
-      stock_book: "ไม่มี",
-      contract: "ไม่มี",
-      tax_doc: "ผ่าน",
-      office_tool: "ผ่าน",
-      office_build: "ผ่าน"
-    };
-
-    renderTable();
-  }
-
-  function renderTable() {
-    const table = document.getElementById('result-table');
-
-    // แสดง 3 คอลัมน์: ลำดับ(คอลัมน์), ชื่อแสดงผล(Label), ค่าที่ตรวจพบ(Value)
-    table.innerHTML = `
-      <tr>
-        <th style="width:90px;">ลำดับ</th>
-        <th>หัวข้อการตรวจ</th>
-        <th style="width:280px;">ค่าที่ตรวจพบ</th>
-      </tr>
-      ${FIELD_DEFS.map(f => {
-        const v = (finalData && (f.key in finalData)) ? finalData[f.key] : "";
-        const showVal = (v === null || v === undefined || String(v).trim() === "")
-          ? `<span class="muted">—</span>`
-          : String(v);
-        return `
-          <tr>
-            <td>${f.col}</td>
-            <td>${f.label}<div class="muted">key: ${f.key}</div></td>
-            <td>${showVal}</td>
-          </tr>
-        `;
-      }).join("")}
-    `;
-
-    document.getElementById('status').innerText = "✅ อ่านข้อมูลเสร็จแล้ว!";
-    document.getElementById('preview').style.display = 'block';
-  }
-
-  document.getElementById('submit-btn').addEventListener('click', async () => {
-    const btn = document.getElementById('submit-btn');
+    const btn = document.getElementById('save-btn');
     btn.disabled = true;
-    btn.innerText = "กำลังส่ง...";
+    btn.innerText = "⏳ กำลังบันทึก...";
 
     try {
-      await fetch(GOOGLE_SCRIPT_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        body: JSON.stringify(finalData)
-      });
-      alert("บันทึกข้อมูลสำเร็จ!");
-    } catch (err) {
-      alert("เกิดข้อผิดพลาดในการส่งข้อมูล");
-    } finally {
+      await fetch(GOOGLE_SCRIPT_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(finalData) });
+      alert("🚀 บันทึกข้อมูลเข้า Google Sheet เรียบร้อย!");
+      location.reload();
+    } catch (e) {
+      alert("❌ เกิดข้อผิดพลาด");
       btn.disabled = false;
-      btn.innerText = "บันทึกลง Google Sheet";
     }
   });
 </script>
-
 </body>
 </html>
